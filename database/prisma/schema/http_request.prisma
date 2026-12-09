@@ -1,0 +1,63 @@
+enum HttpMonitorStatus {
+    OPERATIONAL
+    DEGRADED
+    DOWN
+    TIMEOUT
+    NETWORK_ERROR
+    MAINTENANCE
+}
+
+model HttpRequest {
+    id  String        @id @default(cuid())
+    url String
+    URL HttpPanel @relation(references: [url], fields: [url], onDelete: Cascade, onUpdate: Cascade)
+
+    // HTTP response information
+    statusCode     Int?
+    responseTimeMs Int
+    isSuccess      Boolean
+    status         HttpMonitorStatus
+
+    // Error information
+    errorMessage String?
+
+    // Monitoring Timestamp
+    scheduledAt DateTime
+    checkedAt   DateTime
+    completedAt DateTime
+    createdAt   DateTime @default(now())
+
+    @@unique([url, scheduledAt])
+    @@index([url, checkedAt])
+    @@index([checkedAt])
+}
+
+model HttpDailyMetric {
+    id     String            @id @default(cuid())
+    url    String
+    URL    HttpPanel     @relation(references: [url], fields: [url], onDelete: Cascade, onUpdate: Cascade)
+    date   DateTime          @db.Date
+    status HttpMonitorStatus @default(OPERATIONAL)
+
+    // Check breakdown counts
+    totalChecks       Int
+    operationalCount  Int
+    degradedCount     Int
+    downCount         Int
+    timeoutCount      Int
+    networkErrorCount Int
+    successCount      Int
+
+    // Uptime & latency metrics (milliseconds)
+    uptimePercentage  Float
+    avgResponseTimeMs Float
+    minResponseTimeMs Int
+    maxResponseTimeMs Int
+    p95ResponseTimeMs Int
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([url, date])
+    @@index([date])
+}

@@ -1,0 +1,24 @@
+@import "tailwindcss" source(none);
+
+@source "../../**/*.html";
+@source "../js/**/*.js";
+@source not "../js/bundle.js";
+@source not "../js/login-bundle.js";
+
+@theme {
+  --color-brand: #17b978;
+  --color-brand-light: #34d399;
+}
+
+@layer base {
+  html,
+  body,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}

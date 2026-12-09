@@ -1,0 +1,51 @@
+<div class="mx-auto max-w-6xl space-y-6">
+  <div
+    class="flex flex-col gap-3 border-b border-zinc-700/70 pb-5 lg:flex-row lg:items-center lg:justify-between"
+  >
+    <div>
+      <h1 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+        HTTP Portals
+      </h1>
+      <p class="mt-1 text-sm text-zinc-400">
+        Uptime history and availability status across monitored web portals.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-400">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-brand"></span>
+        Operational
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-amber-400"></span>
+        Degraded
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-rose-500"></span>
+        Down
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#F97316]"></span>
+        Timeout
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#9333EA]"></span>
+        Network Error
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#2563EB]"></span>
+        Maintenance
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#94A3B8]"></span>
+        Unknown
+      </span>
+    </div>
+  </div>
+
+  <!-- Portal Uptime Board -->
+  <div
+    id="http-portals-board"
+    class="divide-y divide-zinc-800/80 rounded-xl border border-zinc-700/70 bg-zinc-950"
+  ></div>
+</div>

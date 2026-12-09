@@ -1,0 +1,145 @@
+<div class="mx-auto max-w-6xl">
+  <div
+    class="flex flex-col gap-3 border-b border-zinc-700/70 pb-4 lg:flex-row lg:items-center lg:justify-between"
+  >
+    <div>
+      <h1 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+        API Services
+      </h1>
+      <p class="mt-1 text-sm text-zinc-400">
+        Uptime history, endpoint health, and current status across monitored API services.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-400">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-brand"></span>
+        Operational
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-amber-400"></span>
+        Degraded
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-rose-500"></span>
+        Down
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#F97316]"></span>
+        Timeout
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#9333EA]"></span>
+        Network Error
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#2563EB]"></span>
+        Maintenance
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#94A3B8]"></span>
+        Unknown
+      </span>
+    </div>
+  </div>
+
+  <!-- Search & Status Filter Toolbar -->
+  <div class="mt-4 mb-2.5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <div class="relative w-full sm:w-80">
+        <svg
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z"
+          />
+        </svg>
+        <input
+          id="api-search-input"
+          type="text"
+          role="searchbox"
+          placeholder="Search title or endpoint..."
+          aria-label="Search APIs by title or endpoint"
+          class="w-full rounded-lg border border-zinc-700/70 bg-zinc-950 py-2 pr-8 pl-9 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-brand focus:outline-none"
+        />
+        <button
+          id="api-search-clear"
+          type="button"
+          aria-label="Clear search"
+          class="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded p-1 text-zinc-500 transition hover:text-zinc-200"
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Custom Status Filter Popup Dropdown -->
+      <div id="api-status-dropdown" class="relative w-full sm:w-44">
+        <button
+          id="api-status-trigger"
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-controls="api-status-menu"
+          class="flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-700/70 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-500 focus:border-brand focus:outline-none"
+        >
+          <span class="flex min-w-0 items-center gap-2">
+            <span
+              id="api-status-trigger-dot"
+              class="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-400"
+            ></span>
+            <span id="api-status-trigger-label" class="truncate">All Statuses</span>
+          </span>
+          <svg
+            id="api-status-chevron"
+            class="h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-150"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <div
+          id="api-status-menu"
+          role="listbox"
+          aria-label="Filter APIs by status"
+          class="absolute top-full left-0 z-40 mt-1.5 hidden w-full min-w-44 origin-top rounded-xl border border-zinc-700/80 bg-zinc-950 p-1.5 shadow-2xl backdrop-blur"
+        ></div>
+      </div>
+    </div>
+
+    <!-- Results summary bottom-aligned on the right -->
+    <p id="api-results-summary" class="shrink-0 text-[11px] text-zinc-500 sm:pb-0.5">
+      Showing 0 of 0 endpoints
+    </p>
+  </div>
+
+  <!-- API Services Uptime Board -->
+  <div
+    id="api-services-board"
+    class="divide-y divide-zinc-800/80 rounded-xl border border-zinc-700/70 bg-zinc-950"
+  ></div>
+
+  <!-- Cursor Pagination Control -->
+  <div id="api-load-more-wrap" class="mt-4 hidden text-center">
+    <button
+      id="api-load-more-btn"
+      type="button"
+      class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-700/80 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:border-brand hover:text-brand-light disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      Load more endpoints
+    </button>
+  </div>
+</div>

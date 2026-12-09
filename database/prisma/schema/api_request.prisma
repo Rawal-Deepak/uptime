@@ -1,0 +1,57 @@
+model ApiRequest {
+    id          String      @id @default(cuid())
+    endpoint    String
+    endpointURL ApiEndpoint @relation(fields: [endpoint], references: [endpoint], onDelete: Cascade, onUpdate: Cascade)
+
+    // HTTP response information
+    statusCode        Int?
+    responseTimeMs    Int
+    isSuccess         Boolean
+    status            HttpMonitorStatus
+    contentType       String?
+
+    // Error information
+    errorMessage String?
+
+    // Monitoring Timestamp
+    scheduledAt DateTime
+    checkedAt   DateTime
+    completedAt DateTime
+    createdAt   DateTime @default(now())
+
+    @@unique([endpoint, scheduledAt])
+    @@index([endpoint, checkedAt])
+    @@index([checkedAt])
+    @@index([status, checkedAt])
+}
+
+model ApiDailyMetric {
+    id          String      @id @default(cuid())
+    endpoint    String
+    endpointURL ApiEndpoint @relation(fields: [endpoint], references: [endpoint], onDelete: Cascade, onUpdate: Cascade)
+
+    date DateTime @db.Date
+    status HttpMonitorStatus @default(OPERATIONAL)
+
+    // Check breakdown counts
+    totalChecks       Int
+    operationalCount  Int
+    degradedCount     Int
+    downCount         Int
+    timeoutCount      Int
+    networkErrorCount Int
+    successCount      Int
+
+    // Uptime & latency metrics (milliseconds)
+    uptimePercentage  Float
+    avgResponseTimeMs Float
+    minResponseTimeMs Int
+    maxResponseTimeMs Int
+    p95ResponseTimeMs Int
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([endpoint, date])
+    @@index([date])
+}

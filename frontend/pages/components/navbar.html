@@ -1,0 +1,247 @@
+<div class="relative flex h-full items-center justify-between gap-4 px-4 sm:px-6">
+  <!-- Top-Left Brand Logo -->
+  <div class="flex shrink-0 items-center gap-3">
+    <a href="/" class="flex items-center focus:outline-none">
+      <img
+        src="https://d29bvka1s4r8lj.cloudfront.net/scaninfoga_stuff/upper_logo.png"
+        alt="Scaninfoga"
+        class="h-10 w-auto object-contain sm:h-11"
+      />
+    </a>
+  </div>
+
+  <!-- Center / Desktop Header Navigation -->
+  <nav
+    id="header-nav"
+    aria-label="Primary"
+    class="relative hidden items-center gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-1 md:absolute md:left-1/2 md:flex md:-translate-x-1/2"
+  >
+    <span
+      id="header-active-indicator"
+      class="pointer-events-none absolute top-1 left-0 z-0 h-[calc(100%-0.5rem)] rounded-lg border border-brand/35 bg-brand/15 opacity-0 shadow-[0_0_16px_rgba(23,185,120,0.18)]"
+      aria-hidden="true"
+    ></span>
+
+    <a
+      href="/"
+      data-nav="http-portals"
+      data-page-src="/pages/http-portals.html"
+      data-title="Scaninfoga — HTTP Portals"
+      class="header-nav-link relative z-10 inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:text-zinc-100"
+    >
+      <svg
+        class="header-nav-icon h-4 w-4 shrink-0 transition-colors duration-200"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        aria-hidden="true"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"
+        />
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M3.6 9h16.8M3.6 15h16.8M12 3a14.2 14.2 0 0 1 0 18M12 3a14.2 14.2 0 0 0 0 18"
+        />
+      </svg>
+      <span>HTTP Portals</span>
+    </a>
+
+    <a
+      href="/api-services"
+      data-nav="api-services"
+      data-page-src="/pages/api-services.html"
+      data-title="Scaninfoga — API Services"
+      class="header-nav-link relative z-10 inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:text-zinc-100"
+    >
+      <svg
+        class="header-nav-icon h-4 w-4 shrink-0 transition-colors duration-200"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        aria-hidden="true"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M8 9l3 3-3 3m5 0h3M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"
+        />
+      </svg>
+      <span>API Services</span>
+    </a>
+
+    <!-- Management Links (visible only when authenticated) -->
+    <div id="header-management-group" class="hidden items-center gap-1">
+      <span class="mx-1 h-4 w-px bg-zinc-800" aria-hidden="true"></span>
+
+      <a
+        href="/portal-management"
+        data-nav="portal-management"
+        data-page-src="/pages/portal-management.html"
+        data-title="Scaninfoga — Portal Management"
+        data-requires-auth="true"
+        class="header-nav-link relative z-10 inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:text-zinc-100"
+      >
+        <svg
+          class="header-nav-icon h-4 w-4 shrink-0 transition-colors duration-200"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"
+          />
+        </svg>
+        <span>Portal Management</span>
+      </a>
+
+      <a
+        href="/api-management"
+        data-nav="api-management"
+        data-page-src="/pages/api-management.html"
+        data-title="Scaninfoga — API Management"
+        data-requires-auth="true"
+        class="header-nav-link relative z-10 inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:text-zinc-100"
+      >
+        <svg
+          class="header-nav-icon h-4 w-4 shrink-0 transition-colors duration-200"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M6.75 7.5 3 11.25l3.75 3.75M17.25 7.5 21 11.25l-3.75 3.75M13.5 5.25l-3 13.5"
+          />
+        </svg>
+        <span>API Management</span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- Top-Right Admin Actions & Mobile Menu Toggle -->
+  <div class="flex shrink-0 items-center gap-2">
+    <button
+      id="admin-logout-btn"
+      type="button"
+      class="hidden cursor-pointer items-center gap-2 rounded-lg border border-zinc-700/80 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-rose-500/60 hover:bg-rose-500/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+    >
+      <svg
+        class="h-4 w-4 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        aria-hidden="true"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"
+        />
+      </svg>
+      <span>Logout</span>
+    </button>
+
+    <button
+      id="mobile-nav-toggle"
+      type="button"
+      aria-label="Toggle navigation menu"
+      aria-expanded="false"
+      aria-controls="mobile-nav-menu"
+      class="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-300 transition hover:border-zinc-500 hover:text-white md:hidden"
+    >
+      <svg
+        class="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        aria-hidden="true"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M4 6h16M4 12h16M4 18h16"
+        />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Mobile Dropdown Navigation -->
+  <div
+    id="mobile-nav-menu"
+    class="absolute top-full right-0 left-0 z-40 hidden border-b border-zinc-800 bg-zinc-950/95 px-4 py-3 shadow-2xl backdrop-blur md:hidden"
+  >
+    <div class="flex flex-col gap-1">
+      <a
+        href="/"
+        data-nav="http-portals"
+        data-page-src="/pages/http-portals.html"
+        data-title="Scaninfoga — HTTP Portals"
+        class="mobile-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:bg-zinc-900 hover:text-zinc-100"
+      >
+        <svg class="header-nav-icon h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14.2 14.2 0 0 1 0 18M12 3a14.2 14.2 0 0 0 0 18" />
+        </svg>
+        <span>HTTP Portals</span>
+      </a>
+
+      <a
+        href="/api-services"
+        data-nav="api-services"
+        data-page-src="/pages/api-services.html"
+        data-title="Scaninfoga — API Services"
+        class="mobile-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:bg-zinc-900 hover:text-zinc-100"
+      >
+        <svg class="header-nav-icon h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+        </svg>
+        <span>API Services</span>
+      </a>
+
+      <div id="mobile-management-group" class="hidden flex-col gap-1 border-t border-zinc-800/80 pt-2 mt-1">
+        <a
+          href="/portal-management"
+          data-nav="portal-management"
+          data-page-src="/pages/portal-management.html"
+          data-title="Scaninfoga — Portal Management"
+          data-requires-auth="true"
+          class="mobile-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:bg-zinc-900 hover:text-zinc-100"
+        >
+          <svg class="header-nav-icon h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
+          </svg>
+          <span>Portal Management</span>
+        </a>
+
+        <a
+          href="/api-management"
+          data-nav="api-management"
+          data-page-src="/pages/api-management.html"
+          data-title="Scaninfoga — API Management"
+          data-requires-auth="true"
+          class="mobile-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-400 transition-colors duration-200 hover:bg-zinc-900 hover:text-zinc-100"
+        >
+          <svg class="header-nav-icon h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 7.5 3 11.25l3.75 3.75M17.25 7.5 21 11.25l-3.75 3.75M13.5 5.25l-3 13.5" />
+          </svg>
+          <span>API Management</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>

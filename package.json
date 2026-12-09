@@ -1,0 +1,52 @@
+{
+  "name": "uptime-panel",
+  "private": true,
+  "scripts": {
+    "dev": "bun run index.ts",
+    "typecheck": "bun check",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "db:generate": "bun run database/scripts/prisma.ts generate --schema=prisma/schema",
+    "db:push": "bun run database/scripts/prisma.ts db push --schema=prisma/schema --accept-data-loss",
+    "db:migrate": "bun run database/scripts/prisma.ts migrate dev --schema=prisma/schema",
+    "db:migrate:name": "bun run database/scripts/prisma.ts migrate dev --schema=prisma/schema --name",
+    "db:migrate:deploy": "bun run database/scripts/prisma.ts migrate deploy --schema=prisma/schema",
+    "db:reset": "bun run database/scripts/prisma.ts migrate reset --schema=prisma/schema --force",
+    "db:studio": "bun run database/scripts/prisma.ts studio",
+    "db:seed:panels": "bun run database/scripts/seed_frontend_panel.ts",
+    "db:seed:apis": "bun run database/scripts/seed_api_endpoint.ts",
+    "db:seed:users": "bun run database/scripts/seed_user.ts",
+    "db:seed": "bun run db:seed:panels && bun run db:seed:apis && bun run db:seed:users",
+    "db": "bun run db:push && bun run db:generate",
+    "css:dev": "bunx @tailwindcss/cli -i ./frontend/assets/css/input.css -o ./frontend/assets/css/output.css --watch",
+    "css:build": "bunx @tailwindcss/cli -i ./frontend/assets/css/input.css -o ./frontend/assets/css/output.css --minify",
+    "js:dev": "bun build ./frontend/assets/js/main.js --outfile ./frontend/assets/js/bundle.js --watch",
+    "js:build": "bun build ./frontend/assets/js/main.js --outfile ./frontend/assets/js/bundle.js --minify && bun build ./frontend/assets/js/login.js --outfile ./frontend/assets/js/login-bundle.js --minify",
+    "build:frontend": "bun run css:build && bun run js:build"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "@types/bun": "latest",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/pg": "^8.11.10",
+    "prisma": "7.3.0",
+    "tailwindcss": "4.3.5"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.3.0",
+    "@prisma/client": "7.3.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "motion": "14.14.0",
+    "pg": "^8.13.1",
+    "zod": "^4.6.7"
+  }
+}
