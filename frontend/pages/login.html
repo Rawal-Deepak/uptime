@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Scaninfoga — Sign In</title>
+    <link rel="stylesheet" href="/assets/css/output.css" />
+    <script defer src="/assets/js/login-bundle.js"></script>
+  </head>
+  <body
+    class="min-h-dvh bg-[#060708] text-zinc-100 antialiased selection:bg-brand/30 selection:text-white"
+  >
+    <div class="grid min-h-dvh grid-cols-1 lg:grid-cols-2">
+      <!-- Left Showcase Panel -->
+      <section
+        class="relative hidden flex-col justify-between overflow-hidden border-r border-zinc-800/60 bg-[#030706] px-12 py-10 lg:flex xl:px-14 xl:py-12"
+      >
+        <!-- Emerald Glow & Fine Grid Overlay -->
+        <div
+          class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_12%,rgba(23,185,120,0.18),transparent_52%),linear-gradient(to_right,rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:100%_100%,48px_48px,48px_48px]"
+          aria-hidden="true"
+        ></div>
+
+        <!-- Top Brand Badge -->
+        <div class="login-hero-item relative z-10 flex items-center gap-3.5">
+          <div
+            class="flex h-10 w-10 items-center justify-center rounded-xl border border-brand/35 bg-brand/12 shadow-[0_0_24px_rgba(23,185,120,0.22)]"
+          >
+            <svg
+              class="h-5 w-5 text-brand-light"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3 12h3l3-7 4 14 3-7h5"
+              />
+            </svg>
+          </div>
+          <div>
+            <p class="text-sm font-semibold leading-tight text-white">Scaninfoga</p>
+            <p class="mt-0.5 text-[10px] font-semibold tracking-[0.2em] text-brand-light uppercase">
+              Uptime Panel
+            </p>
+          </div>
+        </div>
+
+        <!-- Center Hero Copy -->
+        <div class="relative z-10 my-auto max-w-lg py-10">
+          <div
+            class="login-hero-item inline-flex items-center gap-2 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-[11px] font-medium text-brand-light"
+          >
+            <span class="size-1.5 rounded-full bg-brand-light"></span>
+            <span>Live Uptime Telemetry &mdash; TLS 1.3</span>
+          </div>
+
+          <h1
+            class="login-hero-item mt-6 text-4xl font-bold tracking-tight text-white xl:text-[52px] xl:leading-[1.08]"
+          >
+            Monitor every<br />
+            <span class="text-brand-light">portal &amp; API.</span>
+          </h1>
+
+          <p class="login-hero-item mt-5 max-w-md text-sm leading-relaxed text-zinc-400">
+            Real-time availability, response latency, and status tracking
+            across Scaninfoga web portals and API services.
+          </p>
+        </div>
+
+        <!-- Bottom 3-Column Metrics Card -->
+        <div
+          class="login-hero-item relative z-10 grid max-w-lg grid-cols-3 divide-x divide-zinc-800/80 rounded-xl border border-zinc-800/80 bg-[#070a09]/90 backdrop-blur"
+        >
+          <div class="px-5 py-4">
+            <svg
+              class="h-5 w-5 text-brand-light"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3 12h3l3-7 4 14 3-7h5"
+              />
+            </svg>
+            <p class="mt-3 text-lg font-semibold text-white">Live</p>
+            <p class="mt-0.5 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
+              Status
+            </p>
+          </div>
+
+          <div class="px-5 py-4">
+            <svg
+              class="h-5 w-5 text-brand-light"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"
+              />
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3.6 9h16.8M3.6 15h16.8M12 3a14.2 14.2 0 0 1 0 18M12 3a14.2 14.2 0 0 0 0 18"
+              />
+            </svg>
+            <p class="mt-3 text-lg font-semibold text-white">HTTP &amp; API</p>
+            <p class="mt-0.5 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
+              Monitors
+            </p>
+          </div>
+
+          <div class="px-5 py-4">
+            <svg
+              class="h-5 w-5 text-brand-light"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 3 4 7v5c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V7l-8-4Z"
+              />
+              <path stroke-linecap="round" stroke-linejoin="round" d="m9.5 12 1.75 1.75 3.25-3.5" />
+            </svg>
+            <p class="mt-3 text-lg font-semibold text-white">Enforced</p>
+            <p class="mt-0.5 text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
+              Access
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sign-In Panel -->
+      <main
+        class="relative flex min-h-dvh flex-col items-center justify-center bg-[#060708] px-6 py-10 sm:px-10"
+      >
+        <!-- Mobile Brand Header -->
+        <div class="mb-8 flex items-center gap-3 lg:hidden">
+          <div
+            class="flex h-9 w-9 items-center justify-center rounded-xl border border-brand/35 bg-brand/12"
+          >
+            <svg
+              class="h-4 w-4 text-brand-light"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3 12h3l3-7 4 14 3-7h5"
+              />
+            </svg>
+          </div>
+          <div>
+            <p class="text-sm font-semibold leading-tight text-white">Scaninfoga</p>
+            <p class="text-[10px] font-semibold tracking-[0.2em] text-brand-light uppercase">
+              Uptime Panel
+            </p>
+          </div>
+        </div>
+
+        <div id="login-card" class="w-full max-w-[380px]">
+          <div>
+            <h2 class="text-2xl font-semibold tracking-tight text-white">
+              Sign in
+            </h2>
+            <p class="mt-1.5 text-sm text-zinc-400">
+              Enter your credentials to access the uptime panel.
+            </p>
+          </div>
+
+          <form id="login-form" class="mt-7 space-y-4" novalidate>
+            <!-- Email -->
+            <div>
+              <label
+                for="login-email"
+                class="mb-2 flex items-center gap-1.5 text-[11px] font-medium tracking-wider text-zinc-400 uppercase"
+              >
+                <svg
+                  class="h-3.5 w-3.5 text-brand-light"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75"
+                  />
+                </svg>
+                <span>Email</span>
+              </label>
+              <div class="relative">
+                <input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="name@scaninfoga.com"
+                  required
+                  class="w-full rounded-lg border border-zinc-700/80 bg-[#0a0c0d] py-2.5 pr-9 pl-3.5 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-brand focus:outline-none"
+                />
+                <svg
+                  id="email-valid-check"
+                  class="pointer-events-none absolute top-1/2 right-3 hidden h-4 w-4 -translate-y-1/2 text-brand-light"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Password -->
+            <div>
+              <label
+                for="login-password"
+                class="mb-2 flex items-center gap-1.5 text-[11px] font-medium tracking-wider text-zinc-400 uppercase"
+              >
+                <svg
+                  class="h-3.5 w-3.5 text-brand-light"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"
+                  />
+                </svg>
+                <span>Password</span>
+              </label>
+              <div class="relative">
+                <input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Enter your password"
+                  required
+                  class="w-full rounded-lg border border-zinc-700/80 bg-[#0a0c0d] py-2.5 pr-10 pl-3.5 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-brand focus:outline-none"
+                />
+                <button
+                  id="toggle-password-btn"
+                  type="button"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                  class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-zinc-500 transition hover:text-zinc-200 focus:outline-none"
+                >
+                  <svg
+                    id="eye-open-icon"
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    aria-hidden="true"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"
+                    />
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+                    />
+                  </svg>
+                  <svg
+                    id="eye-closed-icon"
+                    class="hidden h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    aria-hidden="true"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Inline Feedback -->
+            <div
+              id="login-feedback"
+              role="status"
+              aria-live="polite"
+              class="hidden rounded-lg border px-3 py-2 text-xs"
+            ></div>
+
+            <!-- Sign In CTA Button -->
+            <button
+              id="login-submit-btn"
+              type="submit"
+              class="mt-1 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-black shadow-[0_0_26px_rgba(23,185,120,0.35)] transition hover:bg-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/60 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span id="login-submit-label">Sign in</span>
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"
+                />
+              </svg>
+            </button>
+          </form>
+
+          <!-- Footer Divider -->
+          <div
+            class="mt-7 flex items-center justify-between border-t border-zinc-800/80 pt-5 text-[11px] text-zinc-500"
+          >
+            <span>Protected by Scaninfoga security</span>
+            <span class="inline-flex items-center gap-1.5 text-zinc-400">
+              <span class="size-1.5 rounded-full bg-brand-light"></span>
+              Encrypted
+            </span>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

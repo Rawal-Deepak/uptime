@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Scaninfoga — HTTP Portals</title>
+    <link rel="stylesheet" href="/assets/css/output.css" />
+    <script defer src="/assets/js/bundle.js"></script>
+  </head>
+  <body
+    class="h-screen overflow-hidden bg-black text-zinc-100 antialiased selection:bg-zinc-700 selection:text-white"
+  >
+    <div class="flex h-dvh flex-col overflow-hidden bg-black">
+      <!-- Reusable Top Navbar -->
+      <header
+        id="navbar-slot"
+        class="relative z-30 h-16 w-full shrink-0 border-b border-zinc-700/70 bg-black/95 backdrop-blur"
+      ></header>
+
+      <!-- Scrollable Page Content -->
+      <main
+        id="page-content"
+        class="min-h-0 min-w-0 flex-1 overflow-y-auto bg-black px-4 py-6 sm:px-8 sm:py-8"
+      ></main>
+    </div>
+  </body>
+</html>

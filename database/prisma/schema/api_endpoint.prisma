@@ -1,0 +1,25 @@
+enum HttpMethod {
+    GET
+    POST
+}
+
+model ApiEndpoint {
+    id                   String     @id @default(cuid())
+    endpoint             String     @unique
+    name                 String
+    method               HttpMethod @default(GET)
+    description          String?
+    queryParams          Json?
+    requestBody          Json?
+    degradedThresholdMs  Int        @default(3000)
+    timeoutMs            Int?
+    isActive             Boolean    @default(true)
+
+    request      ApiRequest[]
+    dailyMetrics ApiDailyMetric[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([isActive, createdAt])
+}

@@ -1,0 +1,16 @@
+model HttpPanel {
+    id                  String  @id @default(cuid())
+    url                 String  @unique
+    name                String
+    description         String?
+    degradedThresholdMs Int     @default(3000)
+    timeoutMs           Int?
+    isActive            Boolean @default(true)
+
+    createdAt        DateTime          @default(now())
+    updatedAt        DateTime          @updatedAt
+    httpRequests     HttpRequest[]
+    httpDailyMetrics HttpDailyMetric[]
+
+    @@index([isActive, createdAt])
+}
