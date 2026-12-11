@@ -219,14 +219,15 @@ export async function initApiServicesPage(prefersReducedMotion) {
   const searchInput = document.getElementById("api-search-input");
   const searchClear = document.getElementById("api-search-clear");
   const summaryEl = document.getElementById("api-results-summary");
-  const loadMoreWrap = document.getElementById("api-load-more-wrap");
-  const loadMoreBtn = document.getElementById("api-load-more-btn");
+  const scrollSentinel = document.getElementById("api-scroll-sentinel");
+  const scrollLoader = document.getElementById("api-scroll-loader");
   if (!board) return;
 
   let services = [];
   let totalCount = 0;
   let nextCursor = null;
   let hasMore = false;
+  let isLoadingMore = false;
 
   let activeWindowKey = getWindowKey();
   let searchQuery = "";
@@ -245,8 +246,8 @@ export async function initApiServicesPage(prefersReducedMotion) {
       }
     }
 
-    if (loadMoreWrap) {
-      loadMoreWrap.classList.toggle("hidden", !hasMore || !nextCursor);
+    if (scrollSentinel) {
+      scrollSentinel.classList.toggle("hidden", !hasMore || !nextCursor);
     }
   }
 
@@ -287,15 +288,17 @@ export async function initApiServicesPage(prefersReducedMotion) {
   }
 
   async function loadServices({ append = false } = {}) {
-    controller?.abort();
-    controller = new AbortController();
-
-    if (!append) {
+    if (append) {
+      if (isLoadingMore || !hasMore || !nextCursor) return;
+      isLoadingMore = true;
+      scrollLoader?.classList.remove("hidden");
+    } else {
+      controller?.abort();
+      controller = new AbortController();
+      isLoadingMore = false;
       renderBoardLoadingState(board, 3);
-      loadMoreWrap?.classList.add("hidden");
-    } else if (loadMoreBtn) {
-      loadMoreBtn.disabled = true;
-      loadMoreBtn.textContent = "Loading...";
+      scrollSentinel?.classList.add("hidden");
+      scrollLoader?.classList.add("hidden");
     }
 
     try {
@@ -305,7 +308,7 @@ export async function initApiServicesPage(prefersReducedMotion) {
           cursor: append ? nextCursor : undefined,
           search: searchQuery.trim() || undefined,
         },
-        controller.signal
+        controller?.signal
       );
       if (!board.isConnected) return;
 
@@ -334,9 +337,9 @@ export async function initApiServicesPage(prefersReducedMotion) {
         });
       }
     } finally {
-      if (loadMoreBtn) {
-        loadMoreBtn.disabled = false;
-        loadMoreBtn.textContent = "Load more endpoints";
+      if (append) {
+        isLoadingMore = false;
+        scrollLoader?.classList.add("hidden");
       }
     }
   }
@@ -387,11 +390,27 @@ export async function initApiServicesPage(prefersReducedMotion) {
     void loadServices({ append: false });
   });
 
-  loadMoreBtn?.addEventListener("click", () => {
-    if (hasMore && nextCursor) {
-      void loadServices({ append: true });
-    }
-  });
+  const scrollObserver =
+    scrollSentinel && "IntersectionObserver" in window
+      ? new IntersectionObserver(
+          (entries) => {
+            if (!board.isConnected) {
+              scrollObserver.disconnect();
+              return;
+            }
+            if (entries.some((entry) => entry.isIntersecting)) {
+              if (hasMore && nextCursor && !isLoadingMore) {
+                void loadServices({ append: true });
+              }
+            }
+          },
+          { rootMargin: "240px 0px" }
+        )
+      : null;
+
+  if (scrollObserver && scrollSentinel) {
+    scrollObserver.observe(scrollSentinel);
+  }
 
   bindBreakpointSync(board, () => {
     activeWindowKey = getWindowKey();

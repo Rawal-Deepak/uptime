@@ -3,11 +3,12 @@ import { ApiError } from "../api/client.js";
 import {
   createAdminApi,
   deleteAdminApi,
+  fetchAdminApiRequests,
   fetchAdminApis,
   scheduleApiMaintenance,
   updateAdminApi,
 } from "../api/apis.js";
-import { renderBoardMessageState } from "../utils/uptime-board.js";
+import { STATUS_META, renderBoardMessageState } from "../utils/uptime-board.js";
 
 const API_BATCH_SIZE = 20;
 
@@ -73,9 +74,128 @@ function renderTableLoading(tbody) {
   }
 }
 
-function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance }) {
+function formatRequestTimestamp(rawDate) {
+  if (!rawDate) return "—";
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return String(rawDate);
+  return parsed.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function renderRequestLogsLoading(container) {
+  container.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.className = "divide-y divide-zinc-800/80";
+  for (let i = 0; i < 4; i += 1) {
+    const row = document.createElement("div");
+    row.className = "flex animate-pulse items-center justify-between gap-4 px-4 py-3.5";
+    row.innerHTML =
+      '<div class="h-3.5 w-32 rounded bg-zinc-800"></div>' +
+      '<div class="h-3.5 w-20 rounded bg-zinc-800"></div>' +
+      '<div class="h-3.5 w-12 rounded bg-zinc-800"></div>' +
+      '<div class="h-3.5 flex-1 rounded bg-zinc-800"></div>';
+    wrap.appendChild(row);
+  }
+  container.appendChild(wrap);
+}
+
+function renderRequestLogsTable(container, requests, errorsOnly) {
+  container.innerHTML = "";
+
+  if (!Array.isArray(requests) || requests.length === 0) {
+    renderBoardMessageState(
+      container,
+      errorsOnly ? "No error logs found" : "No request logs found",
+      errorsOnly
+        ? "All recent checks for this endpoint succeeded without errors."
+        : "No monitoring checks have been recorded for this endpoint yet."
+    );
+    return;
+  }
+
+  const table = document.createElement("table");
+  table.className = "w-full min-w-[680px] border-collapse text-left text-xs";
+
+  const thead = document.createElement("thead");
+  thead.className =
+    "sticky top-0 z-10 bg-zinc-950/95 shadow-[inset_0_-1px_0_0_rgb(39,39,42)]";
+  thead.innerHTML =
+    '<tr class="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">' +
+    '<th scope="col" class="px-4 py-3">Checked At</th>' +
+    '<th scope="col" class="px-4 py-3">Status</th>' +
+    '<th scope="col" class="px-4 py-3">Code</th>' +
+    '<th scope="col" class="px-4 py-3">Latency</th>' +
+    '<th scope="col" class="px-4 py-3">Error / Details</th>' +
+    "</tr>";
+
+  const tbody = document.createElement("tbody");
+  tbody.className = "divide-y divide-zinc-800/80";
+
+  for (const logItem of requests) {
+    const tr = document.createElement("tr");
+    tr.className = logItem.isSuccess
+      ? "transition-colors hover:bg-zinc-900/30"
+      : "bg-rose-950/15 transition-colors hover:bg-rose-950/25";
+
+    const timeTd = document.createElement("td");
+    timeTd.className = "whitespace-nowrap px-4 py-3 font-mono text-[11px] text-zinc-300";
+    timeTd.textContent = formatRequestTimestamp(logItem.checkedAt);
+
+    const statusTd = document.createElement("td");
+    statusTd.className = "whitespace-nowrap px-4 py-3";
+    const meta = STATUS_META[logItem.status] ?? STATUS_META.UNKNOWN;
+    const statusPill = document.createElement("span");
+    statusPill.className = `inline-flex items-center gap-1.5 font-medium ${meta.textClass}`;
+    const dot = document.createElement("span");
+    dot.className = `size-1.5 rounded-full ${meta.dotClass}`;
+    const label = document.createElement("span");
+    label.textContent = meta.label;
+    statusPill.append(dot, label);
+    statusTd.appendChild(statusPill);
+
+    const codeTd = document.createElement("td");
+    codeTd.className = "whitespace-nowrap px-4 py-3 font-mono text-zinc-300";
+    codeTd.textContent =
+      typeof logItem.statusCode === "number" ? String(logItem.statusCode) : "—";
+
+    const latencyTd = document.createElement("td");
+    latencyTd.className = "whitespace-nowrap px-4 py-3 font-mono text-zinc-400";
+    latencyTd.textContent =
+      typeof logItem.responseTimeMs === "number" ? `${logItem.responseTimeMs} ms` : "—";
+
+    const errorTd = document.createElement("td");
+    errorTd.className = "px-4 py-3 break-words";
+    if (logItem.errorMessage) {
+      const errSpan = document.createElement("span");
+      errSpan.className = "font-mono text-[11px] text-rose-300";
+      errSpan.textContent = logItem.errorMessage;
+      errorTd.appendChild(errSpan);
+    } else {
+      const okSpan = document.createElement("span");
+      okSpan.className = "text-zinc-500";
+      okSpan.textContent = logItem.status === "DEGRADED" ? "Latency exceeded threshold" : "—";
+      errorTd.appendChild(okSpan);
+    }
+
+    tr.append(timeTd, statusTd, codeTd, latencyTd, errorTd);
+    tbody.appendChild(tr);
+  }
+
+  table.append(thead, tbody);
+  container.appendChild(table);
+}
+
+function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance, onInspect }) {
   const tr = document.createElement("tr");
-  tr.className = "transition-colors hover:bg-zinc-900/40";
+  tr.className = "cursor-pointer transition-colors hover:bg-zinc-900/60";
+  tr.title = "Click row to view recent request logs & errors";
+  tr.addEventListener("click", () => onInspect?.(apiItem));
 
   // Name
   const nameTd = document.createElement("td");
@@ -106,6 +226,7 @@ function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance }) {
   link.className =
     "font-mono text-xs text-zinc-300 transition-colors hover:text-brand-light";
   link.textContent = apiItem.endpoint;
+  link.addEventListener("click", (event) => event.stopPropagation());
   endpointTd.appendChild(link);
 
   // Degraded Threshold
@@ -155,7 +276,10 @@ function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance }) {
   maintenanceBtn.setAttribute("aria-label", `Maintenance ${apiItem.name}`);
   maintenanceBtn.innerHTML =
     '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75a4.5 4.5 0 0 1-4.884 4.484c-1.076-.091-2.264.071-2.95.904l-7.152 8.684a2.548 2.548 0 1 1-3.586-3.586l8.684-7.152c.833-.686.995-1.874.904-2.95a4.5 4.5 0 0 1 6.336-4.486l-3.276 3.276a3.004 3.004 0 0 0 2.25 2.25l3.276-3.276c.256.565.398 1.192.398 1.852Z" /></svg>';
-  maintenanceBtn.addEventListener("click", () => onMaintenance?.(apiItem));
+  maintenanceBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onMaintenance?.(apiItem);
+  });
 
   const editBtn = document.createElement("button");
   editBtn.type = "button";
@@ -165,7 +289,10 @@ function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance }) {
   editBtn.setAttribute("aria-label", `Edit ${apiItem.name}`);
   editBtn.innerHTML =
     '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" /></svg>';
-  editBtn.addEventListener("click", () => onEdit(apiItem));
+  editBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onEdit(apiItem);
+  });
 
   const deleteBtn = document.createElement("button");
   deleteBtn.type = "button";
@@ -175,7 +302,10 @@ function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance }) {
   deleteBtn.setAttribute("aria-label", `Delete ${apiItem.name}`);
   deleteBtn.innerHTML =
     '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>';
-  deleteBtn.addEventListener("click", () => onDelete(apiItem));
+  deleteBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onDelete(apiItem);
+  });
 
   actionsGroup.append(maintenanceBtn, editBtn, deleteBtn);
   actionsTd.appendChild(actionsGroup);
@@ -376,9 +506,23 @@ export async function initApiManagementPage(prefersReducedMotion) {
   const cancelMaintenanceBtn = document.getElementById("cancel-maintenance-api-modal-btn");
   const confirmMaintenanceBtn = document.getElementById("confirm-maintenance-api-modal-btn");
 
+  const requestsModal = document.getElementById("api-requests-modal");
+  const requestsDialog = document.getElementById("api-requests-dialog");
+  const requestsTitleEl = document.getElementById("api-requests-modal-title");
+  const requestsMethodBadgeEl = document.getElementById("api-requests-method-badge");
+  const requestsEndpointEl = document.getElementById("api-requests-endpoint-label");
+  const requestsFilterAllBtn = document.getElementById("api-requests-filter-all");
+  const requestsFilterErrorsBtn = document.getElementById("api-requests-filter-errors");
+  const requestsCountEl = document.getElementById("api-requests-count");
+  const refreshRequestsBtn = document.getElementById("refresh-api-requests-btn");
+  const requestsBodyEl = document.getElementById("api-requests-body");
+  const closeRequestsBtn = document.getElementById("close-api-requests-modal-btn");
+  const footerCloseRequestsBtn = document.getElementById("footer-close-api-requests-btn");
+
   if (!tbody || !tableWrapper || !tableState) return;
 
   let controller = null;
+  let requestsController = null;
   let allApis = [];
   let filteredApis = [];
   let renderedCount = 0;
@@ -386,6 +530,8 @@ export async function initApiManagementPage(prefersReducedMotion) {
   let editingApiId = null;
   let deletingApi = null;
   let maintenanceApi = null;
+  let inspectingApi = null;
+  let requestsErrorsOnly = false;
 
   const statusDropdown = createApiStatusDropdownController(
     prefersReducedMotion,
@@ -429,6 +575,7 @@ export async function initApiManagementPage(prefersReducedMotion) {
           onEdit: (item) => setModalOpen(true, item),
           onDelete: (item) => setDeleteModalOpen(true, item),
           onMaintenance: (item) => setMaintenanceModalOpen(true, item),
+          onInspect: (item) => setRequestsModalOpen(true, item),
         })
       );
     }
@@ -705,6 +852,110 @@ export async function initApiManagementPage(prefersReducedMotion) {
     }
   }
 
+  function syncRequestsFilterButtons() {
+    if (requestsFilterAllBtn) {
+      requestsFilterAllBtn.classList.toggle("bg-zinc-900", !requestsErrorsOnly);
+      requestsFilterAllBtn.classList.toggle("text-white", !requestsErrorsOnly);
+      requestsFilterAllBtn.classList.toggle("text-zinc-400", requestsErrorsOnly);
+    }
+    if (requestsFilterErrorsBtn) {
+      requestsFilterErrorsBtn.classList.toggle("bg-zinc-900", requestsErrorsOnly);
+      requestsFilterErrorsBtn.classList.toggle("text-white", requestsErrorsOnly);
+      requestsFilterErrorsBtn.classList.toggle("text-zinc-400", !requestsErrorsOnly);
+    }
+  }
+
+  async function loadApiRequestLogs() {
+    if (!inspectingApi?.endpoint || !requestsBodyEl) return;
+
+    requestsController?.abort();
+    requestsController = new AbortController();
+
+    if (refreshRequestsBtn) refreshRequestsBtn.disabled = true;
+    if (requestsCountEl) requestsCountEl.textContent = "Loading...";
+    renderRequestLogsLoading(requestsBodyEl);
+
+    try {
+      const data = await fetchAdminApiRequests(
+        inspectingApi.endpoint,
+        { limit: 50, errorsOnly: requestsErrorsOnly },
+        requestsController.signal
+      );
+      if (!requestsBodyEl.isConnected || !inspectingApi) return;
+
+      const requests = Array.isArray(data?.requests) ? data.requests : [];
+      if (requestsCountEl) {
+        requestsCountEl.textContent = `${requests.length} ${
+          requests.length === 1 ? "request" : "requests"
+        }`;
+      }
+      renderRequestLogsTable(requestsBodyEl, requests, requestsErrorsOnly);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (error instanceof ApiError && error.status === 401) {
+        window.location.replace("/");
+        return;
+      }
+      if (!requestsBodyEl.isConnected) return;
+
+      const message =
+        error instanceof Error ? error.message : "Unable to load API request logs.";
+      if (requestsCountEl) requestsCountEl.textContent = "Failed to load";
+      renderBoardMessageState(
+        requestsBodyEl,
+        "Failed to load request logs",
+        message,
+        "Retry",
+        () => {
+          void loadApiRequestLogs();
+        }
+      );
+    } finally {
+      if (refreshRequestsBtn) refreshRequestsBtn.disabled = false;
+    }
+  }
+
+  function setRequestsModalOpen(isOpen, apiToInspect = null) {
+    if (!requestsModal) return;
+    requestsModal.classList.toggle("hidden", !isOpen);
+    requestsModal.classList.toggle("flex", isOpen);
+
+    if (isOpen && apiToInspect) {
+      inspectingApi = apiToInspect;
+      requestsErrorsOnly = false;
+      syncRequestsFilterButtons();
+
+      if (requestsTitleEl) {
+        requestsTitleEl.textContent =
+          apiToInspect.name ? `${apiToInspect.name} — Request Logs` : "API Request Logs";
+      }
+      if (requestsEndpointEl) {
+        requestsEndpointEl.textContent = apiToInspect.endpoint ?? "";
+      }
+      if (requestsMethodBadgeEl) {
+        const method = String(apiToInspect.method ?? "GET").toUpperCase();
+        const methodClass =
+          METHOD_BADGE_CLASSES[method] ?? "border-zinc-700 bg-zinc-900 text-zinc-300";
+        requestsMethodBadgeEl.className = `inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${methodClass}`;
+        requestsMethodBadgeEl.textContent = method;
+      }
+
+      if (requestsDialog && !prefersReducedMotion) {
+        animate(
+          requestsDialog,
+          { opacity: [0, 1], y: [10, 0], scale: [0.98, 1] },
+          { duration: 0.2, ease: [0.16, 1, 0.3, 1] }
+        );
+      }
+
+      void loadApiRequestLogs();
+    } else {
+      requestsController?.abort();
+      requestsController = null;
+      inspectingApi = null;
+    }
+  }
+
   searchInput?.addEventListener("input", renderFilteredApis);
   searchClear?.addEventListener("click", () => {
     if (searchInput) {
@@ -733,6 +984,30 @@ export async function initApiManagementPage(prefersReducedMotion) {
   cancelMaintenanceBtn?.addEventListener("click", () => setMaintenanceModalOpen(false));
   maintenanceModal?.addEventListener("click", (event) => {
     if (event.target === maintenanceModal) setMaintenanceModalOpen(false);
+  });
+
+  closeRequestsBtn?.addEventListener("click", () => setRequestsModalOpen(false));
+  footerCloseRequestsBtn?.addEventListener("click", () => setRequestsModalOpen(false));
+  requestsModal?.addEventListener("click", (event) => {
+    if (event.target === requestsModal) setRequestsModalOpen(false);
+  });
+
+  requestsFilterAllBtn?.addEventListener("click", () => {
+    if (!requestsErrorsOnly) return;
+    requestsErrorsOnly = false;
+    syncRequestsFilterButtons();
+    void loadApiRequestLogs();
+  });
+
+  requestsFilterErrorsBtn?.addEventListener("click", () => {
+    if (requestsErrorsOnly) return;
+    requestsErrorsOnly = true;
+    syncRequestsFilterButtons();
+    void loadApiRequestLogs();
+  });
+
+  refreshRequestsBtn?.addEventListener("click", () => {
+    void loadApiRequestLogs();
   });
 
   confirmMaintenanceBtn?.addEventListener("click", async () => {
@@ -776,7 +1051,9 @@ export async function initApiManagementPage(prefersReducedMotion) {
       return;
     }
     if (event.key !== "Escape") return;
-    if (maintenanceModal && !maintenanceModal.classList.contains("hidden")) {
+    if (requestsModal && !requestsModal.classList.contains("hidden")) {
+      setRequestsModalOpen(false);
+    } else if (maintenanceModal && !maintenanceModal.classList.contains("hidden")) {
       setMaintenanceModalOpen(false);
     } else if (deleteModal && !deleteModal.classList.contains("hidden")) {
       setDeleteModalOpen(false);

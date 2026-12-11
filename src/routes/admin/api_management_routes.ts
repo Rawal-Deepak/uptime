@@ -1,8 +1,12 @@
 import { Router, type Response, type Request } from "express";
 import { Prisma, prisma } from "../../../database/src/index.ts";
 import { api_endpoint_schema } from "../../middleware/validation_middleware.ts";
+import { clampInt } from "../../utils/helpers.ts";
 import { send_response } from "../../utils/response.ts";
 import { HttpStatusCode } from "../../utils/status_codes.ts";
+
+const DEFAULT_REQUEST_LOGS_LIMIT = 50;
+const MAX_REQUEST_LOGS_LIMIT = 200;
 
 export const api_management_router = Router();
 
@@ -53,6 +57,79 @@ api_management_router.get("/apis", async (req: Request, res: Response) => {
     );
   }
 });
+
+/** GET /api/v1/admin/manage-api/apis/requests */
+api_management_router.get(
+  "/apis/requests",
+  async (req: Request, res: Response) => {
+    try {
+      const endpoint =
+        typeof req.query["endpoint"] === "string"
+          ? req.query["endpoint"].trim()
+          : "";
+
+      if (!endpoint) {
+        return send_response(
+          HttpStatusCode.BAD_REQUEST,
+          false,
+          "Query parameter 'endpoint' is required.",
+          null,
+          req,
+          res,
+        );
+      }
+
+      const limit = clampInt(
+        req.query["limit"],
+        DEFAULT_REQUEST_LOGS_LIMIT,
+        1,
+        MAX_REQUEST_LOGS_LIMIT,
+      );
+      const errorsOnly = req.query["errorsOnly"] === "true";
+
+      const requests = await prisma.apiRequest.findMany({
+        where: {
+          endpoint,
+          ...(errorsOnly ? { isSuccess: false } : {}),
+        },
+        orderBy: [{ checkedAt: "desc" }, { createdAt: "desc" }],
+        take: limit,
+        select: {
+          id: true,
+          endpoint: true,
+          statusCode: true,
+          responseTimeMs: true,
+          isSuccess: true,
+          status: true,
+          contentType: true,
+          errorMessage: true,
+          scheduledAt: true,
+          checkedAt: true,
+          completedAt: true,
+        },
+      });
+
+      return send_response(
+        HttpStatusCode.OK,
+        true,
+        "API request logs fetched successfully.",
+        { endpoint, requests },
+        req,
+        res,
+      );
+    } catch (err) {
+      console.error("ADMIN GET API REQUESTS: ", err);
+      return send_response(
+        HttpStatusCode.INTERNAL_SERVER_ERROR,
+        false,
+        "Internal Server Error!",
+        null,
+        req,
+        res,
+      );
+    }
+  },
+);
 
 /** POST /api/v1/admin/manage-api/apis */
 api_management_router.post("/apis", async (req: Request, res: Response) => {

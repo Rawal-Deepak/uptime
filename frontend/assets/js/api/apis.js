@@ -5,6 +5,22 @@ export function fetchAdminApis(signal) {
   return apiGet("/api/v1/admin/manage-api/apis", { signal });
 }
 
+/** Fetches recent ApiRequest logs (descending by checkedAt) for a specific endpoint. */
+export function fetchAdminApiRequests(
+  endpoint,
+  { limit = 50, errorsOnly = false } = {},
+  signal
+) {
+  return apiGet("/api/v1/admin/manage-api/apis/requests", {
+    params: {
+      endpoint,
+      limit,
+      ...(errorsOnly ? { errorsOnly: "true" } : {}),
+    },
+    signal,
+  });
+}
+
 /** Creates a new API endpoint monitor configuration. */
 export function createAdminApi(payload, signal) {
   return apiPost(
