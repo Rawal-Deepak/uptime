@@ -17,20 +17,8 @@
         Operational
       </span>
       <span class="inline-flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-[2px] bg-amber-400"></span>
-        Degraded
-      </span>
-      <span class="inline-flex items-center gap-1.5">
         <span class="h-2.5 w-2.5 rounded-[2px] bg-rose-500"></span>
         Down
-      </span>
-      <span class="inline-flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#F97316]"></span>
-        Timeout
-      </span>
-      <span class="inline-flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#9333EA]"></span>
-        Network Error
       </span>
       <span class="inline-flex items-center gap-1.5">
         <span class="h-2.5 w-2.5 rounded-[2px] bg-[#2563EB]"></span>
@@ -43,7 +31,7 @@
     </div>
   </div>
 
-  <!-- Search & Status Filter Toolbar -->
+  <!-- Search & Duration Filter Toolbar -->
   <div class="mt-4 mb-2.5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
     <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
       <div class="relative w-full sm:w-80">
@@ -81,25 +69,35 @@
         </button>
       </div>
 
-      <!-- Custom Status Filter Popup Dropdown -->
-      <div id="api-status-dropdown" class="relative w-full sm:w-44">
+      <!-- Custom Duration Filter Popup Dropdown -->
+      <div id="api-duration-dropdown" class="relative w-full sm:w-40">
         <button
-          id="api-status-trigger"
+          id="api-duration-trigger"
           type="button"
           aria-haspopup="listbox"
           aria-expanded="false"
-          aria-controls="api-status-menu"
-          class="flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-700/70 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-500 focus:border-brand focus:outline-none"
+          aria-controls="api-duration-menu"
+          class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-700/70 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-500 focus:border-brand focus:outline-none"
         >
           <span class="flex min-w-0 items-center gap-2">
-            <span
-              id="api-status-trigger-dot"
-              class="h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-400"
-            ></span>
-            <span id="api-status-trigger-label" class="truncate">All Statuses</span>
+            <svg
+              class="h-4 w-4 shrink-0 text-zinc-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"
+              />
+            </svg>
+            <span id="api-duration-trigger-label" class="truncate">1 day</span>
           </span>
           <svg
-            id="api-status-chevron"
+            id="api-duration-chevron"
             class="h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-150"
             viewBox="0 0 24 24"
             fill="none"
@@ -112,10 +110,10 @@
         </button>
 
         <div
-          id="api-status-menu"
+          id="api-duration-menu"
           role="listbox"
-          aria-label="Filter APIs by status"
-          class="absolute top-full left-0 z-40 mt-1.5 hidden w-full min-w-44 origin-top rounded-xl border border-zinc-700/80 bg-zinc-950 p-1.5 shadow-2xl backdrop-blur"
+          aria-label="Select API uptime duration"
+          class="absolute top-full left-0 z-40 mt-1.5 hidden max-h-72 w-full min-w-40 origin-top overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950 p-1.5 shadow-2xl backdrop-blur"
         ></div>
       </div>
     </div>

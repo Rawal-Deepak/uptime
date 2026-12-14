@@ -7,10 +7,11 @@ model HttpPanel {
     timeoutMs           Int?
     isActive            Boolean @default(true)
 
-    createdAt        DateTime          @default(now())
-    updatedAt        DateTime          @updatedAt
-    httpRequests     HttpRequest[]
-    httpDailyMetrics HttpDailyMetric[]
+    createdAt          DateTime                @default(now())
+    updatedAt          DateTime                @updatedAt
+    httpRequests       HttpRequest[]
+    httpDailyMetrics   HttpDailyMetric[]
+    maintenanceWindows HttpMaintenanceWindow[]
 
     @@index([isActive, createdAt])
 }

@@ -8,7 +8,12 @@ import { initPortalManagementPage } from "./pages/portal-management.js";
 const HEADER_ACTIVE_CLASSES = ["text-white"];
 const HEADER_INACTIVE_CLASSES = ["text-zinc-400", "hover:text-zinc-100"];
 
-const MOBILE_ACTIVE_CLASSES = ["bg-brand/15", "border", "border-brand/35", "text-white"];
+const MOBILE_ACTIVE_CLASSES = [
+  "bg-brand/15",
+  "border",
+  "border-brand/35",
+  "text-white",
+];
 const MOBILE_INACTIVE_CLASSES = [
   "text-zinc-400",
   "hover:bg-zinc-900",
@@ -31,7 +36,7 @@ function animatePageEntrance(container) {
     animate(
       wrapper,
       { opacity: [0, 1], y: [8, 0] },
-      { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
+      { duration: 0.25, ease: [0.16, 1, 0.3, 1] },
     );
   }
 
@@ -40,7 +45,7 @@ function animatePageEntrance(container) {
     animate(
       cards,
       { opacity: [0, 1], y: [12, 0] },
-      { duration: 0.3, delay: stagger(0.05), ease: [0.16, 1, 0.3, 1] }
+      { duration: 0.3, delay: stagger(0.05), ease: [0.16, 1, 0.3, 1] },
     );
   }
 }
@@ -53,7 +58,11 @@ function animateHeaderEntrance() {
     animate(
       navLinks,
       { opacity: [0, 1], y: [-6, 0] },
-      { duration: 0.28, delay: stagger(0.05, { startDelay: 0.04 }), ease: [0.16, 1, 0.3, 1] }
+      {
+        duration: 0.28,
+        delay: stagger(0.05, { startDelay: 0.04 }),
+        ease: [0.16, 1, 0.3, 1],
+      },
     );
   }
 }
@@ -71,17 +80,13 @@ function moveActiveIndicator(activeLink, shouldAnimate) {
   const targetWidth = activeLink.offsetWidth;
 
   if (!shouldAnimate || !hasPositionedIndicator || prefersReducedMotion()) {
-    animate(
-      indicator,
-      { x: targetX, width: targetWidth },
-      { duration: 0 }
-    );
+    animate(indicator, { x: targetX, width: targetWidth }, { duration: 0 });
 
     if (!hasPositionedIndicator && !prefersReducedMotion()) {
       animate(
         indicator,
         { opacity: [0, 1], scale: [0.94, 1] },
-        { duration: 0.24, delay: 0.08, ease: [0.16, 1, 0.3, 1] }
+        { duration: 0.24, delay: 0.08, ease: [0.16, 1, 0.3, 1] },
       );
     } else {
       indicator.style.opacity = "1";
@@ -94,7 +99,7 @@ function moveActiveIndicator(activeLink, shouldAnimate) {
   animate(
     indicator,
     { x: targetX, width: targetWidth, opacity: 1 },
-    { type: "spring", stiffness: 420, damping: 32, mass: 0.8 }
+    { type: "spring", stiffness: 420, damping: 32, mass: 0.8 },
   );
 }
 
@@ -128,7 +133,9 @@ function findMatchingNavLink(pathname) {
 
   return (
     links.find((link) => {
-      const href = normalizePath(new URL(link.href, window.location.origin).pathname);
+      const href = normalizePath(
+        new URL(link.href, window.location.origin).pathname,
+      );
       return href === normalized;
     }) ?? null
   );
@@ -166,13 +173,17 @@ function resolvePageTarget(pathname) {
 }
 
 function highlightActiveNavLink(activeNavKey, shouldAnimate = true) {
-  const desktopLinks = Array.from(document.querySelectorAll(".header-nav-link[data-nav]"));
+  const desktopLinks = Array.from(
+    document.querySelectorAll(".header-nav-link[data-nav]"),
+  );
   let activeDesktopLink = null;
 
   for (const link of desktopLinks) {
     const isActive = link.dataset.nav === activeNavKey;
     link.classList.remove(...HEADER_ACTIVE_CLASSES, ...HEADER_INACTIVE_CLASSES);
-    link.classList.add(...(isActive ? HEADER_ACTIVE_CLASSES : HEADER_INACTIVE_CLASSES));
+    link.classList.add(
+      ...(isActive ? HEADER_ACTIVE_CLASSES : HEADER_INACTIVE_CLASSES),
+    );
 
     const icon = link.querySelector(".header-nav-icon");
     if (icon) {
@@ -187,11 +198,15 @@ function highlightActiveNavLink(activeNavKey, shouldAnimate = true) {
     }
   }
 
-  const mobileLinks = Array.from(document.querySelectorAll(".mobile-nav-link[data-nav]"));
+  const mobileLinks = Array.from(
+    document.querySelectorAll(".mobile-nav-link[data-nav]"),
+  );
   for (const link of mobileLinks) {
     const isActive = link.dataset.nav === activeNavKey;
     link.classList.remove(...MOBILE_ACTIVE_CLASSES, ...MOBILE_INACTIVE_CLASSES);
-    link.classList.add(...(isActive ? MOBILE_ACTIVE_CLASSES : MOBILE_INACTIVE_CLASSES));
+    link.classList.add(
+      ...(isActive ? MOBILE_ACTIVE_CLASSES : MOBILE_INACTIVE_CLASSES),
+    );
 
     const icon = link.querySelector(".header-nav-icon");
     if (icon) {
@@ -208,7 +223,11 @@ function highlightActiveNavLink(activeNavKey, shouldAnimate = true) {
   moveActiveIndicator(activeDesktopLink, shouldAnimate);
 }
 
-async function renderPage(pathname, pushHistory = false, shouldAnimateIndicator = true) {
+async function renderPage(
+  pathname,
+  pushHistory = false,
+  shouldAnimateIndicator = true,
+) {
   const contentContainer = document.getElementById("page-content");
   if (!contentContainer) return;
 
@@ -223,7 +242,10 @@ async function renderPage(pathname, pushHistory = false, shouldAnimateIndicator 
   highlightActiveNavLink(navKey, shouldAnimateIndicator);
   document.title = title;
 
-  if (pushHistory && normalizePath(window.location.pathname) !== normalizePath(pathname)) {
+  if (
+    pushHistory &&
+    normalizePath(window.location.pathname) !== normalizePath(pathname)
+  ) {
     history.pushState(null, "", pathname);
   }
 
@@ -268,7 +290,7 @@ function wireNavigation() {
       animate(
         mobileMenu,
         { opacity: [0, 1], y: [-6, 0] },
-        { duration: 0.18, ease: [0.16, 1, 0.3, 1] }
+        { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
       );
     }
   }
@@ -276,7 +298,8 @@ function wireNavigation() {
   function handleNavClick(event) {
     const link = event.target.closest("a[href]");
     if (!link) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
 
     const url = new URL(link.href, window.location.origin);
     if (url.origin !== window.location.origin) return;
@@ -316,7 +339,9 @@ function wireNavigation() {
   });
 
   window.addEventListener("resize", () => {
-    const activeLink = document.querySelector('#header-nav .header-nav-link[aria-current="page"]');
+    const activeLink = document.querySelector(
+      '#header-nav .header-nav-link[aria-current="page"]',
+    );
     moveActiveIndicator(activeLink, false);
   });
 }

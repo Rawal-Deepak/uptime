@@ -436,7 +436,7 @@
 >
   <div
     id="maintenance-api-dialog"
-    class="w-full max-w-md rounded-2xl border border-zinc-700/80 bg-zinc-950 p-6 shadow-2xl"
+    class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-zinc-700/80 bg-zinc-950 p-6 shadow-2xl"
   >
     <div class="flex items-start justify-between gap-3 border-b border-zinc-800 pb-4">
       <div class="flex items-center gap-3">
@@ -460,10 +460,11 @@
         </div>
         <div>
           <h2 id="maintenance-api-modal-title" class="text-base font-semibold text-white">
-            Schedule Maintenance
+            Manage Maintenance
           </h2>
           <p class="mt-0.5 text-xs text-zinc-400">
-            Select the maintenance date for this API endpoint.
+            Schedule past, active, or upcoming maintenance windows (IST) for
+            <span id="maintenance-api-name" class="font-semibold text-zinc-200"></span>.
           </p>
         </div>
       </div>
@@ -480,45 +481,96 @@
       </button>
     </div>
 
-    <p class="mt-4 text-sm text-zinc-300">
-      Confirm maintenance for
-      <span id="maintenance-api-name" class="font-semibold text-white"></span>?
-    </p>
+    <div class="mt-4 space-y-4 overflow-y-auto pr-1">
+      <div>
+        <label for="maintenance-api-title" class="mb-1.5 block text-xs font-medium text-zinc-300">
+          Reason / Title <span class="text-zinc-500">(optional)</span>
+        </label>
+        <input
+          id="maintenance-api-title"
+          name="maintenanceTitle"
+          type="text"
+          maxlength="200"
+          placeholder="API deployment, upstream maintenance, DB migration..."
+          class="w-full rounded-lg border border-zinc-700/80 bg-black px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-[#2563EB] focus:outline-none"
+        />
+      </div>
 
-    <div class="mt-4">
-      <label for="maintenance-api-date" class="mb-1.5 block text-xs font-medium text-zinc-300">
-        Maintenance Date <span class="text-rose-400">*</span>
-      </label>
-      <input
-        id="maintenance-api-date"
-        name="maintenanceDate"
-        type="date"
-        required
-        class="w-full rounded-lg border border-zinc-700/80 bg-black px-3 py-2 text-sm text-zinc-100 [color-scheme:dark] transition focus:border-[#2563EB] focus:outline-none"
-      />
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label for="maintenance-api-start" class="mb-1.5 block text-xs font-medium text-zinc-300">
+            Start Date &amp; Time (IST) <span class="text-rose-400">*</span>
+          </label>
+          <input
+            id="maintenance-api-start"
+            name="maintenanceStart"
+            type="datetime-local"
+            required
+            class="w-full rounded-lg border border-zinc-700/80 bg-black px-3 py-2 text-sm text-zinc-100 [color-scheme:dark] transition focus:border-[#2563EB] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label for="maintenance-api-end" class="mb-1.5 block text-xs font-medium text-zinc-300">
+            End Date &amp; Time (IST) <span class="text-rose-400">*</span>
+          </label>
+          <input
+            id="maintenance-api-end"
+            name="maintenanceEnd"
+            type="datetime-local"
+            required
+            class="w-full rounded-lg border border-zinc-700/80 bg-black px-3 py-2 text-sm text-zinc-100 [color-scheme:dark] transition focus:border-[#2563EB] focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div
+        id="maintenance-api-feedback"
+        role="status"
+        aria-live="polite"
+        class="hidden rounded-lg border px-3 py-2 text-xs"
+      ></div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2.5">
+        <button
+          id="cancel-edit-maintenance-api-btn"
+          type="button"
+          class="hidden cursor-pointer rounded-lg border border-zinc-700 bg-black px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white"
+        >
+          Cancel Edit
+        </button>
+        <button
+          id="confirm-maintenance-api-modal-btn"
+          type="button"
+          class="cursor-pointer rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#3B82F6] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Schedule Maintenance
+        </button>
+      </div>
+
+      <div class="border-t border-zinc-800 pt-4">
+        <div class="mb-2.5 flex items-center justify-between">
+          <h3 class="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+            Maintenance History &amp; Schedule
+          </h3>
+          <span id="maintenance-api-list-count" class="text-[11px] text-zinc-500">
+            0 windows
+          </span>
+        </div>
+        <div
+          id="maintenance-api-list"
+          class="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-2.5"
+        ></div>
+      </div>
     </div>
 
-    <div
-      id="maintenance-api-feedback"
-      role="status"
-      aria-live="polite"
-      class="mt-3 hidden rounded-lg border px-3 py-2 text-xs"
-    ></div>
-
-    <div class="mt-5 flex items-center justify-end gap-2.5 border-t border-zinc-800 pt-4">
+    <div class="mt-4 flex items-center justify-end border-t border-zinc-800 pt-4">
       <button
         id="cancel-maintenance-api-modal-btn"
         type="button"
         class="cursor-pointer rounded-lg border border-zinc-700 bg-black px-4 py-2 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white"
       >
-        Cancel
-      </button>
-      <button
-        id="confirm-maintenance-api-modal-btn"
-        type="button"
-        class="cursor-pointer rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#3B82F6] disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        Confirm Maintenance
+        Close
       </button>
     </div>
   </div>

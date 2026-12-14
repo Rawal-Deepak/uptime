@@ -34,13 +34,10 @@ model ApiDailyMetric {
     status HttpMonitorStatus @default(OPERATIONAL)
 
     // Check breakdown counts
-    totalChecks       Int
-    operationalCount  Int
-    degradedCount     Int
-    downCount         Int
-    timeoutCount      Int
-    networkErrorCount Int
-    successCount      Int
+    totalChecks      Int
+    operationalCount Int
+    downCount        Int
+    successCount     Int
 
     // Uptime & latency metrics (milliseconds)
     uptimePercentage  Float

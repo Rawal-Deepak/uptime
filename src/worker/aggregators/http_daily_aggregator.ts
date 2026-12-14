@@ -31,10 +31,7 @@ export async function aggregateHttpDateRange(
       (ARRAY_AGG("status" ORDER BY "checkedAt" DESC, "createdAt" DESC))[1]::text AS "status",
       COUNT(*)::int AS "totalChecks",
       COUNT(*) FILTER (WHERE "status" = 'OPERATIONAL')::int AS "operationalCount",
-      COUNT(*) FILTER (WHERE "status" = 'DEGRADED')::int AS "degradedCount",
-      COUNT(*) FILTER (WHERE "status" = 'DOWN')::int AS "downCount",
-      COUNT(*) FILTER (WHERE "status" = 'TIMEOUT')::int AS "timeoutCount",
-      COUNT(*) FILTER (WHERE "status" = 'NETWORK_ERROR')::int AS "networkErrorCount",
+      COUNT(*) FILTER (WHERE "isSuccess" = false)::int AS "downCount",
       COUNT(*) FILTER (WHERE "isSuccess" = true)::int AS "successCount",
       COALESCE(
         ROUND(
@@ -94,10 +91,7 @@ export async function aggregateHttpDateRange(
             status: metric.status,
             totalChecks: metric.totalChecks,
             operationalCount: metric.operationalCount,
-            degradedCount: metric.degradedCount,
             downCount: metric.downCount,
-            timeoutCount: metric.timeoutCount,
-            networkErrorCount: metric.networkErrorCount,
             successCount: metric.successCount,
             uptimePercentage: metric.uptimePercentage,
             avgResponseTimeMs: metric.avgResponseTimeMs,

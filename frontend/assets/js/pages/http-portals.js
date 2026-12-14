@@ -1,21 +1,25 @@
 import { fetchHttpUptime } from "../api/uptime.js";
 import {
-  WINDOW_DAYS_COUNT,
+  DEFAULT_DURATION,
+  DEFAULT_POLL_INTERVAL_MS,
+  DURATION_OPTIONS,
   animateBoardEntrance,
-  bindBreakpointSync,
+  buildBoardRowSignature,
+  createDropdownController,
+  createMaintenanceNoticeElement,
   createStatusBadge,
   createTooltipController,
   createUptimeBarsSection,
-  getWindowKey,
+  createUptimePoller,
+  getDurationWindowMeta,
+  patchBoardRows,
   renderBoardLoadingState,
   renderBoardMessageState,
-  resolveWindowSection,
+  resolveRealtimeBadgeStatus,
 } from "../utils/uptime-board.js";
 
-function createPortalRow(portal, windowKey, tooltip, onDomainSelect) {
-  const section = resolveWindowSection(portal, windowKey);
-  const visibleDays = section.days;
-  const labelDaysCount = visibleDays.length || WINDOW_DAYS_COUNT[windowKey];
+function createPortalRow(portal, windowMeta, tooltip, onDomainSelect) {
+  const bars = Array.isArray(portal?.bars) ? portal.bars : [];
   const row = document.createElement("div");
   row.className = "portal-row px-5 py-5 sm:px-6";
 
@@ -50,35 +54,48 @@ function createPortalRow(portal, windowKey, tooltip, onDomainSelect) {
   parenClose.textContent = ")";
 
   titleGroup.append(nameSpan, parenOpen, domainLink, parenClose);
-  header.append(titleGroup, createStatusBadge(portal.status));
+  header.append(
+    titleGroup,
+    createStatusBadge(resolveRealtimeBadgeStatus(portal.status, bars))
+  );
+
+  row.append(header);
+
+  const maintenanceNotice = createMaintenanceNoticeElement(
+    portal.activeMaintenance,
+    portal.upcomingMaintenances
+  );
+  if (maintenanceNotice) {
+    row.append(maintenanceNotice);
+  }
 
   row.append(
-    header,
     createUptimeBarsSection(
       portal.name,
-      visibleDays,
-      labelDaysCount,
+      bars,
+      windowMeta,
       tooltip,
-      section.uptime
+      portal.uptime
     )
   );
   return row;
 }
 
-function renderPortalsBoard(board, portals, windowKey, prefersReducedMotion) {
+export async function initHttpPortalsPage(prefersReducedMotion) {
+  const board = document.getElementById("http-portals-board");
+  const searchInput = document.getElementById("http-search-input");
+  const searchClear = document.getElementById("http-search-clear");
+  const summaryEl = document.getElementById("http-results-summary");
+  if (!board) return;
+
+  let portals = [];
+  let searchQuery = "";
+  let selectedDuration = DEFAULT_DURATION;
+  let windowMeta = getDurationWindowMeta(DEFAULT_DURATION);
+  let controller = null;
+  const rowCache = new Map();
+
   const tooltip = createTooltipController(board, prefersReducedMotion);
-  tooltip.hide();
-
-  if (portals.length === 0) {
-    renderBoardMessageState(
-      board,
-      "No active HTTP portals",
-      "No active portals are currently configured for monitoring."
-    );
-    return;
-  }
-
-  board.innerHTML = "";
 
   const handleDomainSelect = (selectedLink) => {
     const allDomainLinks = board.querySelectorAll(".portal-domain-link");
@@ -89,37 +106,152 @@ function renderPortalsBoard(board, portals, windowKey, prefersReducedMotion) {
     }
   };
 
-  const rows = [];
-  for (const portal of portals) {
-    const row = createPortalRow(portal, windowKey, tooltip, handleDomainSelect);
-    board.appendChild(row);
-    rows.push(row);
+  const buildRowElement = (portal, meta, tip) =>
+    createPortalRow(portal, meta, tip, handleDomainSelect);
+
+  function matchesSearch(portal, normalizedQuery) {
+    if (!normalizedQuery) return true;
+    const name = String(portal?.name ?? "").toLowerCase();
+    const host = String(portal?.host ?? "").toLowerCase();
+    const url = String(portal?.url ?? "").toLowerCase();
+    return (
+      name.includes(normalizedQuery) ||
+      host.includes(normalizedQuery) ||
+      url.includes(normalizedQuery)
+    );
   }
 
-  animateBoardEntrance(board, rows, prefersReducedMotion);
-}
+  function updateSummary(filteredCount) {
+    if (summaryEl) {
+      summaryEl.textContent = `Showing ${filteredCount} of ${portals.length} portals`;
+    }
+  }
 
-export async function initHttpPortalsPage(prefersReducedMotion) {
-  const board = document.getElementById("http-portals-board");
-  if (!board) return;
+  function renderBoard(shouldAnimate) {
+    tooltip.hide();
+    board.innerHTML = "";
+    rowCache.clear();
 
-  let portals = [];
-  let activeWindowKey = getWindowKey();
-  let controller = null;
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const filtered = portals.filter((portal) => matchesSearch(portal, normalizedQuery));
+
+    updateSummary(filtered.length);
+
+    if (filtered.length === 0) {
+      const hasSearch = normalizedQuery.length > 0;
+      renderBoardMessageState(
+        board,
+        hasSearch ? "No HTTP portals match your search" : "No active HTTP portals",
+        hasSearch
+          ? "Try adjusting your search query."
+          : "No active portals are currently configured for monitoring.",
+        hasSearch ? "Reset Search" : undefined,
+        hasSearch ? resetSearch : undefined
+      );
+      return;
+    }
+
+    const rows = [];
+    for (const portal of filtered) {
+      const row = buildRowElement(portal, windowMeta, tooltip);
+      board.appendChild(row);
+      rowCache.set(portal.url, {
+        signature: buildBoardRowSignature(portal, windowMeta),
+        el: row,
+      });
+      rows.push(row);
+    }
+
+    if (shouldAnimate) {
+      animateBoardEntrance(board, rows, prefersReducedMotion);
+    }
+  }
+
+  function resetSearch() {
+    searchQuery = "";
+    if (searchInput) searchInput.value = "";
+    searchClear?.classList.add("hidden");
+    renderBoard(false);
+  }
+
+  createDropdownController({
+    dropdownId: "http-duration-dropdown",
+    triggerId: "http-duration-trigger",
+    triggerLabelId: "http-duration-trigger-label",
+    chevronId: "http-duration-chevron",
+    menuId: "http-duration-menu",
+    options: DURATION_OPTIONS,
+    defaultValue: DEFAULT_DURATION,
+    prefersReducedMotion,
+    onChange: (nextDuration) => {
+      selectedDuration = nextDuration;
+      void loadPortals();
+    },
+  });
+
+  searchInput?.addEventListener("input", () => {
+    searchQuery = searchInput.value;
+    searchClear?.classList.toggle("hidden", searchQuery.length === 0);
+    if (portals.length > 0 || searchQuery.trim().length > 0) {
+      renderBoard(false);
+    }
+  });
+
+  searchClear?.addEventListener("click", () => {
+    searchQuery = "";
+    if (searchInput) {
+      searchInput.value = "";
+      searchInput.focus();
+    }
+    searchClear.classList.add("hidden");
+    renderBoard(false);
+  });
+
+  async function pollPortals(signal) {
+    const durationAtStart = selectedDuration;
+    const data = await fetchHttpUptime({ duration: durationAtStart }, signal);
+    if (!board.isConnected || selectedDuration !== durationAtStart) return;
+
+    portals = Array.isArray(data?.portals) ? data.portals : [];
+    windowMeta = getDurationWindowMeta(durationAtStart, data);
+
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const filtered = portals.filter((portal) => matchesSearch(portal, normalizedQuery));
+    updateSummary(filtered.length);
+
+    if (filtered.length === 0 || rowCache.size === 0) {
+      renderBoard(false);
+      return;
+    }
+
+    patchBoardRows({
+      board,
+      items: filtered,
+      getKey: (item) => item.url,
+      createRow: buildRowElement,
+      windowMeta,
+      rowCache,
+      tooltip,
+    });
+  }
+
+  const poller = createUptimePoller(board, pollPortals, DEFAULT_POLL_INTERVAL_MS);
 
   async function loadPortals() {
+    poller.abortPoll();
     controller?.abort();
     controller = new AbortController();
-
+    rowCache.clear();
     renderBoardLoadingState(board, 3);
 
     try {
-      const data = await fetchHttpUptime(controller.signal);
+      const data = await fetchHttpUptime({ duration: selectedDuration }, controller.signal);
       if (!board.isConnected) return;
 
       portals = Array.isArray(data?.portals) ? data.portals : [];
-      activeWindowKey = getWindowKey();
-      renderPortalsBoard(board, portals, activeWindowKey, prefersReducedMotion);
+      windowMeta = getDurationWindowMeta(selectedDuration, data);
+      renderBoard(true);
+      poller.markFetched();
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return;
@@ -127,6 +259,7 @@ export async function initHttpPortalsPage(prefersReducedMotion) {
       if (!board.isConnected) return;
 
       console.error("Failed to fetch HTTP portals uptime:", error);
+      if (summaryEl) summaryEl.textContent = "Unable to load portals";
       const message =
         error instanceof Error ? error.message : "Unable to load portal uptime data.";
       renderBoardMessageState(board, "Failed to load HTTP portals", message, "Retry", () => {
@@ -134,13 +267,6 @@ export async function initHttpPortalsPage(prefersReducedMotion) {
       });
     }
   }
-
-  bindBreakpointSync(board, () => {
-    activeWindowKey = getWindowKey();
-    if (portals.length > 0) {
-      renderPortalsBoard(board, portals, activeWindowKey, prefersReducedMotion);
-    }
-  });
 
   await loadPortals();
 }

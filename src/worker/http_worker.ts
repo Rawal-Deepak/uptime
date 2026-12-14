@@ -6,6 +6,7 @@ import type {
 } from "../types/http_types.ts";
 import { runConcurrentPool } from "../utils/concurrency.ts";
 import { chunkArray, createLogger, floorToInterval } from "../utils/helpers.ts";
+import { fetchActiveMaintenanceKeys } from "../utils/maintenance.ts";
 import {
   classifyHttpStatus,
   classifyMonitorError,
@@ -122,11 +123,27 @@ export async function runHttpCheckJob(
   scheduledAt: Date = floorToInterval(HTTP_CONFIG.intervalMs),
   jobSignal?: AbortSignal,
 ): Promise<HttpResponseResult[]> {
-  const panels = await loadActivePanels();
-  if (panels.length === 0) {
+  const [allPanels, maintenanceUrls] = await Promise.all([
+    loadActivePanels(),
+    fetchActiveMaintenanceKeys("http", new Date()),
+  ]);
+
+  if (allPanels.length === 0) {
     log.warn("No active HttpPanels rows found in DB; skipping job", {
       scheduledAt,
     });
+    return [];
+  }
+
+  const panels = allPanels.filter((panel) => !maintenanceUrls.has(panel.url));
+  const skippedMaintenanceCount = allPanels.length - panels.length;
+  if (skippedMaintenanceCount > 0) {
+    log.info("Skipped HTTP panels in active maintenance", {
+      scheduledAt,
+      skipped: skippedMaintenanceCount,
+    });
+  }
+  if (panels.length === 0) {
     return [];
   }
 
@@ -138,17 +155,14 @@ export async function runHttpCheckJob(
     async (panel) => {
       const result = await probePanel(panel, scheduledAt, jobSignal);
       if (result.status !== "OPERATIONAL") {
-        const meta = {
+        log.error("Portal check failed", {
           portal: panel.key,
           url: result.url,
           status: result.status,
           code: result.statusCode ?? "N/A",
           latencyMs: result.responseTimeMs,
           ...(result.errorMessage ? { error: result.errorMessage } : {}),
-        };
-        if (result.status === "DEGRADED")
-          log.warn("Portal check degraded", meta);
-        else log.error("Portal check failed", meta);
+        });
       }
       return result;
     },
@@ -165,14 +179,12 @@ export async function runHttpCheckJob(
   }
 
   const okCount = results.filter((r) => r.status === "OPERATIONAL").length;
-  const degradedCount = results.filter((r) => r.status === "DEGRADED").length;
-  const failedCount = results.length - okCount - degradedCount;
+  const failedCount = results.length - okCount;
 
   log.info("Completed HTTP check job", {
     scheduledAt,
     total: results.length,
     ok: okCount,
-    degraded: degradedCount,
     failed: failedCount,
     inserted,
     durationMs: Math.round(performance.now() - jobStart),

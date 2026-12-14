@@ -1,6 +1,6 @@
-<div class="mx-auto max-w-6xl space-y-6">
+<div class="mx-auto max-w-6xl">
   <div
-    class="flex flex-col gap-3 border-b border-zinc-700/70 pb-5 lg:flex-row lg:items-center lg:justify-between"
+    class="flex flex-col gap-3 border-b border-zinc-700/70 pb-4 lg:flex-row lg:items-center lg:justify-between"
   >
     <div>
       <h1 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
@@ -17,20 +17,8 @@
         Operational
       </span>
       <span class="inline-flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-[2px] bg-amber-400"></span>
-        Degraded
-      </span>
-      <span class="inline-flex items-center gap-1.5">
         <span class="h-2.5 w-2.5 rounded-[2px] bg-rose-500"></span>
         Down
-      </span>
-      <span class="inline-flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#F97316]"></span>
-        Timeout
-      </span>
-      <span class="inline-flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-[2px] bg-[#9333EA]"></span>
-        Network Error
       </span>
       <span class="inline-flex items-center gap-1.5">
         <span class="h-2.5 w-2.5 rounded-[2px] bg-[#2563EB]"></span>
@@ -41,6 +29,99 @@
         Unknown
       </span>
     </div>
+  </div>
+
+  <!-- Search & Duration Filter Toolbar -->
+  <div class="mt-4 mb-2.5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <div class="relative w-full sm:w-80">
+        <svg
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z"
+          />
+        </svg>
+        <input
+          id="http-search-input"
+          type="text"
+          role="searchbox"
+          placeholder="Search title or domain..."
+          aria-label="Search portals by title, domain, or URL"
+          class="w-full rounded-lg border border-zinc-700/70 bg-zinc-950 py-2 pr-8 pl-9 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-brand focus:outline-none"
+        />
+        <button
+          id="http-search-clear"
+          type="button"
+          aria-label="Clear search"
+          class="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded p-1 text-zinc-500 transition hover:text-zinc-200"
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Custom Duration Filter Popup Dropdown -->
+      <div id="http-duration-dropdown" class="relative w-full sm:w-40">
+        <button
+          id="http-duration-trigger"
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-controls="http-duration-menu"
+          class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-700/70 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-500 focus:border-brand focus:outline-none"
+        >
+          <span class="flex min-w-0 items-center gap-2">
+            <svg
+              class="h-4 w-4 shrink-0 text-zinc-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"
+              />
+            </svg>
+            <span id="http-duration-trigger-label" class="truncate">1 day</span>
+          </span>
+          <svg
+            id="http-duration-chevron"
+            class="h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-150"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <div
+          id="http-duration-menu"
+          role="listbox"
+          aria-label="Select portal uptime duration"
+          class="absolute top-full left-0 z-40 mt-1.5 hidden max-h-72 w-full min-w-40 origin-top overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950 p-1.5 shadow-2xl backdrop-blur"
+        ></div>
+      </div>
+    </div>
+
+    <!-- Results summary bottom-aligned on the right -->
+    <p id="http-results-summary" class="shrink-0 text-[11px] text-zinc-500 sm:pb-0.5">
+      Showing 0 of 0 portals
+    </p>
   </div>
 
   <!-- Portal Uptime Board -->

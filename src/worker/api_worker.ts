@@ -7,6 +7,7 @@ import type {
 } from "../types/api_types.ts";
 import { runConcurrentPool } from "../utils/concurrency.ts";
 import { chunkArray, createLogger, floorToInterval } from "../utils/helpers.ts";
+import { fetchActiveMaintenanceKeys } from "../utils/maintenance.ts";
 import {
   classifyHttpStatus,
   classifyMonitorError,
@@ -17,6 +18,77 @@ const log = createLogger("API_WORKER");
 const DB_INSERT_CHUNK_SIZE = 50;
 const SLOT_STAGGER_MS = 15;
 const MAX_EXPECTED_BODY_CHECK_BYTES = 65_536;
+
+function isInspectableTextResponse(contentType: string | null): boolean {
+  if (!contentType) return true;
+  return /json|text|xml|javascript/i.test(contentType);
+}
+
+function getStringField(
+  obj: Record<string, unknown>,
+  key: string
+): string | null {
+  const val = obj[key];
+  return typeof val === "string" ? val : null;
+}
+
+/**
+ * Checks whether an API response indicates stale/fallback data due to an external source outage.
+ * Inspects `responseStatus.statusMessage` and `responseStatus.message` first, falling back to
+ * top-level `statusMessage`/`message` or raw text when `responseStatus` is absent or truncated.
+ */
+export function detectStaleDataBodyFailure(
+  bodyText: string,
+  staleMarker: string
+): string | null {
+  const marker = staleMarker.trim();
+  if (!marker || !bodyText) return null;
+  const needle = marker.toLowerCase();
+
+  try {
+    const parsed: unknown = JSON.parse(bodyText);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const root = parsed as Record<string, unknown>;
+      const responseStatus = root["responseStatus"];
+
+      if (
+        responseStatus &&
+        typeof responseStatus === "object" &&
+        !Array.isArray(responseStatus)
+      ) {
+        const rs = responseStatus as Record<string, unknown>;
+        const candidates = [
+          getStringField(rs, "statusMessage"),
+          getStringField(rs, "message"),
+        ];
+        for (const text of candidates) {
+          if (text && text.toLowerCase().includes(needle)) {
+            return `External source down: "${marker}"`;
+          }
+        }
+        return null;
+      }
+
+      const topLevelCandidates = [
+        getStringField(root, "statusMessage"),
+        getStringField(root, "message"),
+      ];
+      for (const text of topLevelCandidates) {
+        if (text && text.toLowerCase().includes(needle)) {
+          return `External source down: "${marker}"`;
+        }
+      }
+      return null;
+    }
+  } catch {
+    // Response may be truncated past MAX_EXPECTED_BODY_CHECK_BYTES or non-JSON text.
+  }
+
+  if (bodyText.toLowerCase().includes(needle)) {
+    return `External source down: "${marker}"`;
+  }
+  return null;
+}
 
 function toQueryParams(
   raw: unknown
@@ -200,13 +272,22 @@ async function probeApiEndpoint(
 
     const statusCode = response.status;
     const contentType = response.headers.get("content-type");
-    const headerContentLength = response.headers.get("content-length");
+    const is2xx = statusCode >= 200 && statusCode < 300;
+    const shouldCheckStaleBody =
+      is2xx &&
+      Boolean(API_CONFIG.staleDataMessage) &&
+      isInspectableTextResponse(contentType);
 
     let bodyFailure: string | null = null;
-    if (ep.expectedBodyContains) {
+    if (ep.expectedBodyContains || shouldCheckStaleBody) {
       const read = await readBodyCapped(response, MAX_EXPECTED_BODY_CHECK_BYTES);
-      if (!read.text.includes(ep.expectedBodyContains)) {
+      if (ep.expectedBodyContains && !read.text.includes(ep.expectedBodyContains)) {
         bodyFailure = `Response body missing expected text "${ep.expectedBodyContains}"`;
+      } else if (shouldCheckStaleBody) {
+        bodyFailure = detectStaleDataBodyFailure(
+          read.text,
+          API_CONFIG.staleDataMessage
+        );
       }
     } else {
       await response.body?.cancel().catch(() => {});
@@ -273,11 +354,29 @@ export async function runApiCheckJob(
   scheduledAt: Date = floorToInterval(API_CONFIG.intervalMs),
   jobSignal?: AbortSignal
 ): Promise<ApiRequestResult[]> {
-  const endpoints = await loadActiveEndpoints();
-  if (endpoints.length === 0) {
+  const [allEndpoints, maintenanceEndpoints] = await Promise.all([
+    loadActiveEndpoints(),
+    fetchActiveMaintenanceKeys("api", new Date()),
+  ]);
+
+  if (allEndpoints.length === 0) {
     log.warn("No active ApiEndpoint rows found in DB; skipping job", {
       scheduledAt,
     });
+    return [];
+  }
+
+  const endpoints = allEndpoints.filter(
+    (ep) => !maintenanceEndpoints.has(ep.endpoint)
+  );
+  const skippedMaintenanceCount = allEndpoints.length - endpoints.length;
+  if (skippedMaintenanceCount > 0) {
+    log.info("Skipped API endpoints in active maintenance", {
+      scheduledAt,
+      skipped: skippedMaintenanceCount,
+    });
+  }
+  if (endpoints.length === 0) {
     return [];
   }
 
@@ -300,16 +399,14 @@ export async function runApiCheckJob(
     async (ep) => {
       const result = await probeApiEndpoint(ep, scheduledAt, jobSignal);
       if (result.status !== "OPERATIONAL") {
-        const meta = {
+        log.error("API check failed", {
           endpoint: result.endpoint,
           method: ep.method,
           status: result.status,
           code: result.statusCode ?? "N/A",
           latencyMs: result.responseTimeMs,
           ...(result.errorMessage ? { error: result.errorMessage } : {}),
-        };
-        if (result.status === "DEGRADED") log.warn("API check degraded", meta);
-        else log.error("API check failed", meta);
+        });
       }
       return result;
     },
@@ -326,14 +423,12 @@ export async function runApiCheckJob(
   }
 
   const okCount = results.filter((r) => r.status === "OPERATIONAL").length;
-  const degradedCount = results.filter((r) => r.status === "DEGRADED").length;
-  const failedCount = results.length - okCount - degradedCount;
+  const failedCount = results.length - okCount;
 
   log.info("Completed API check job", {
     scheduledAt,
     total: results.length,
     ok: okCount,
-    degraded: degradedCount,
     failed: failedCount,
     inserted,
     durationMs: Math.round(performance.now() - jobStart),

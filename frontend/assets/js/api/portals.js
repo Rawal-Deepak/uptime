@@ -32,11 +32,37 @@ export function deleteAdminPortal(id, signal) {
   );
 }
 
-/** Schedules maintenance for an HTTP portal on a specific ISO date. */
-export function schedulePortalMaintenance(url, date, signal) {
+/** Fetches maintenance windows (past, active, upcoming) for an HTTP portal. */
+export function fetchPortalMaintenances(url, signal) {
+  return apiGet("/api/v1/admin/manage-http/portals/maintenance", {
+    params: { url },
+    signal,
+  });
+}
+
+/** Schedules a maintenance window for an HTTP portal. */
+export function schedulePortalMaintenance(url, payload, signal) {
   return apiPost(
     "/api/v1/admin/manage-http/portals",
-    { action: "MAINTENANCE", url, date },
+    { action: "MAINTENANCE", url, ...payload },
+    { signal }
+  );
+}
+
+/** Updates an existing HTTP portal maintenance window. */
+export function updatePortalMaintenance(id, payload, signal) {
+  return apiPost(
+    "/api/v1/admin/manage-http/portals",
+    { action: "UPDATE_MAINTENANCE", id, ...payload },
+    { signal }
+  );
+}
+
+/** Deletes an HTTP portal maintenance window. */
+export function deletePortalMaintenance(id, signal) {
+  return apiPost(
+    "/api/v1/admin/manage-http/portals",
+    { action: "DELETE_MAINTENANCE", id },
     { signal }
   );
 }

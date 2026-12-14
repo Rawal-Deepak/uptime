@@ -15,25 +15,20 @@ export interface HttpStatusClassification {
   errorMessage: string | null;
 }
 
-const REQUEST_TIMEOUT_STATUS = 408;
-const GATEWAY_TIMEOUT_STATUS = 504;
-
-/** Classifies an HTTP response dynamically using `HttpStatusCode` and `HttpStatusMessage`. */
+/** Classifies an HTTP response into OPERATIONAL or DOWN using `HttpStatusCode` and optional body check. */
 export function classifyHttpStatus(
   statusCode: number,
-  responseTimeMs: number,
-  degradedThresholdMs: number,
+  _responseTimeMs: number,
+  _degradedThresholdMs: number,
   bodyFailureMessage: string | null = null
 ): HttpStatusClassification {
   const isSuccessCode = statusCode >= HttpStatusCode.OK && statusCode < 300;
   if (!isSuccessCode) {
-    const isTimeoutStatus =
-      statusCode === REQUEST_TIMEOUT_STATUS || statusCode === GATEWAY_TIMEOUT_STATUS;
     const knownMessage = HttpStatusMessage[statusCode as HttpStatusCode];
 
     return {
       isSuccess: false,
-      status: isTimeoutStatus ? "TIMEOUT" : "DOWN",
+      status: "DOWN",
       errorMessage: knownMessage
         ? `${statusCode} ${knownMessage}`
         : `Unexpected HTTP status ${statusCode}`,
@@ -48,19 +43,18 @@ export function classifyHttpStatus(
     };
   }
 
-  const isDegraded = responseTimeMs > degradedThresholdMs;
   return {
     isSuccess: true,
-    status: isDegraded ? "DEGRADED" : "OPERATIONAL",
+    status: "OPERATIONAL",
     errorMessage: null,
   };
 }
 
-/** Classifies a failed fetch/read error into TIMEOUT or NETWORK_ERROR. */
+/** Classifies a failed fetch/read error into DOWN with a descriptive errorMessage. */
 export function classifyMonitorError(
   error: unknown,
   timeoutMs: number
-): { status: Extract<MonitorUptimeStatus, "TIMEOUT" | "NETWORK_ERROR">; errorMessage: string } {
+): { status: Extract<MonitorUptimeStatus, "DOWN">; errorMessage: string } {
   const isTimeout =
     error instanceof Error &&
     (error.name === "TimeoutError" || error.name === "AbortError");
@@ -70,7 +64,7 @@ export function classifyMonitorError(
     : rawMessage;
 
   return {
-    status: isTimeout ? "TIMEOUT" : "NETWORK_ERROR",
+    status: "DOWN",
     errorMessage: message.slice(0, 500),
   };
 }

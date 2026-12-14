@@ -15,4 +15,8 @@ export const API_CONFIG: ApiCommonConfig = {
     process.env["API_AGGREGATION_INTERVAL_MIN"],
     5
   ),
+  staleDataMessage: (
+    process.env["API_STALE_DATA_MESSAGE"] ??
+    "no new data found but old data fetched"
+  ).trim(),
 };

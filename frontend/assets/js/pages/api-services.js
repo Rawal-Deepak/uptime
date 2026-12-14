@@ -1,17 +1,21 @@
-import { animate } from "motion";
 import { fetchApiUptime } from "../api/uptime.js";
 import {
-  STATUS_META,
-  WINDOW_DAYS_COUNT,
+  DEFAULT_DURATION,
+  DEFAULT_POLL_INTERVAL_MS,
+  DURATION_OPTIONS,
   animateBoardEntrance,
-  bindBreakpointSync,
+  buildBoardRowSignature,
+  createDropdownController,
+  createMaintenanceNoticeElement,
   createStatusBadge,
   createTooltipController,
   createUptimeBarsSection,
-  getWindowKey,
+  createUptimePoller,
+  getDurationWindowMeta,
+  patchBoardRows,
   renderBoardLoadingState,
   renderBoardMessageState,
-  resolveWindowSection,
+  resolveRealtimeBadgeStatus,
 } from "../utils/uptime-board.js";
 
 const PAGE_LIMIT = 10;
@@ -27,10 +31,8 @@ const METHOD_TEXT_CLASSES = {
   OPTIONS: "text-zinc-400",
 };
 
-function createApiRow(apiItem, windowKey, tooltip) {
-  const section = resolveWindowSection(apiItem, windowKey);
-  const visibleDays = section.days;
-  const labelDaysCount = visibleDays.length || WINDOW_DAYS_COUNT[windowKey];
+function createApiRow(apiItem, windowMeta, tooltip) {
+  const bars = Array.isArray(apiItem?.bars) ? apiItem.bars : [];
   const row = document.createElement("div");
   row.className = "portal-row px-5 py-5 sm:px-6";
 
@@ -64,154 +66,31 @@ function createApiRow(apiItem, windowKey, tooltip) {
 
   endpointBox.append(endpointCode, boxDivider, methodLabel);
   leftGroup.append(titleSpan, endpointBox);
-  header.append(leftGroup, createStatusBadge(apiItem.status));
+  header.append(
+    leftGroup,
+    createStatusBadge(resolveRealtimeBadgeStatus(apiItem.status, bars))
+  );
+
+  row.append(header);
+
+  const maintenanceNotice = createMaintenanceNoticeElement(
+    apiItem.activeMaintenance,
+    apiItem.upcomingMaintenances
+  );
+  if (maintenanceNotice) {
+    row.append(maintenanceNotice);
+  }
 
   row.append(
-    header,
     createUptimeBarsSection(
       apiItem.name,
-      visibleDays,
-      labelDaysCount,
+      bars,
+      windowMeta,
       tooltip,
-      section.uptime
+      apiItem.uptime
     )
   );
   return row;
-}
-
-function createStatusDropdownController(prefersReducedMotion, onStatusChange) {
-  const dropdown = document.getElementById("api-status-dropdown");
-  const trigger = document.getElementById("api-status-trigger");
-  const triggerDot = document.getElementById("api-status-trigger-dot");
-  const triggerLabel = document.getElementById("api-status-trigger-label");
-  const chevron = document.getElementById("api-status-chevron");
-  const menu = document.getElementById("api-status-menu");
-
-  const options = [
-    {
-      value: "ALL",
-      label: "All Statuses",
-      dotClass: "bg-zinc-400",
-    },
-    ...Object.entries(STATUS_META).map(([key, meta]) => ({
-      value: key,
-      label: meta.label,
-      dotClass: meta.dotClass,
-    })),
-  ];
-
-  let selectedValue = "ALL";
-  let isOpen = false;
-
-  function syncTrigger() {
-    const active = options.find((opt) => opt.value === selectedValue) ?? options[0];
-    if (!active) return;
-
-    if (triggerDot) {
-      triggerDot.className = `h-2.5 w-2.5 shrink-0 rounded-full ${active.dotClass}`;
-    }
-    if (triggerLabel) {
-      triggerLabel.textContent = active.label;
-    }
-
-    if (!menu) return;
-    const optionButtons = Array.from(menu.querySelectorAll("[data-status-value]"));
-    for (const btn of optionButtons) {
-      const isSelected = btn.dataset.statusValue === selectedValue;
-      btn.setAttribute("aria-selected", String(isSelected));
-      btn.classList.toggle("bg-zinc-900", isSelected);
-      btn.classList.toggle("text-white", isSelected);
-      btn.classList.toggle("text-zinc-300", !isSelected);
-    }
-  }
-
-  function setMenuOpen(nextOpen) {
-    if (!menu || !trigger) return;
-    isOpen = nextOpen;
-    trigger.setAttribute("aria-expanded", String(isOpen));
-    chevron?.classList.toggle("rotate-180", isOpen);
-
-    if (isOpen) {
-      menu.classList.remove("hidden");
-      if (!prefersReducedMotion) {
-        animate(
-          menu,
-          { opacity: [0, 1], y: [-6, 0], scale: [0.98, 1] },
-          { duration: 0.16, ease: [0.16, 1, 0.3, 1] }
-        );
-      }
-    } else {
-      menu.classList.add("hidden");
-    }
-  }
-
-  if (menu) {
-    menu.innerHTML = "";
-    for (const opt of options) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.role = "option";
-      btn.dataset.statusValue = opt.value;
-      btn.className =
-        "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition hover:bg-zinc-900/80 hover:text-white sm:text-sm";
-
-      const dot = document.createElement("span");
-      dot.className = `h-2.5 w-2.5 shrink-0 rounded-full ${opt.dotClass}`;
-
-      const text = document.createElement("span");
-      text.textContent = opt.label;
-      btn.append(dot, text);
-
-      btn.addEventListener("click", () => {
-        selectedValue = opt.value;
-        syncTrigger();
-        setMenuOpen(false);
-        onStatusChange(selectedValue);
-      });
-
-      menu.appendChild(btn);
-    }
-  }
-
-  trigger?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    setMenuOpen(!isOpen);
-  });
-
-  const handleDocumentClick = (event) => {
-    if (!dropdown?.isConnected) {
-      document.removeEventListener("click", handleDocumentClick);
-      document.removeEventListener("keydown", handleEscapeKey);
-      return;
-    }
-    if (isOpen && !dropdown.contains(event.target)) {
-      setMenuOpen(false);
-    }
-  };
-
-  const handleEscapeKey = (event) => {
-    if (!dropdown?.isConnected) {
-      document.removeEventListener("click", handleDocumentClick);
-      document.removeEventListener("keydown", handleEscapeKey);
-      return;
-    }
-    if (isOpen && event.key === "Escape") {
-      setMenuOpen(false);
-      trigger?.focus();
-    }
-  };
-
-  document.addEventListener("click", handleDocumentClick);
-  document.addEventListener("keydown", handleEscapeKey);
-
-  syncTrigger();
-
-  return {
-    setValue(nextValue) {
-      selectedValue = nextValue;
-      syncTrigger();
-    },
-  };
 }
 
 export async function initApiServicesPage(prefersReducedMotion) {
@@ -229,21 +108,18 @@ export async function initApiServicesPage(prefersReducedMotion) {
   let hasMore = false;
   let isLoadingMore = false;
 
-  let activeWindowKey = getWindowKey();
   let searchQuery = "";
-  let selectedStatus = "ALL";
+  let selectedDuration = DEFAULT_DURATION;
+  let windowMeta = getDurationWindowMeta(DEFAULT_DURATION);
   let controller = null;
   let searchTimer = null;
+  const rowCache = new Map();
 
   const tooltip = createTooltipController(board, prefersReducedMotion);
 
-  function updateSummaryAndPagination(filteredCount) {
+  function updateSummaryAndPagination(visibleCount) {
     if (summaryEl) {
-      if (selectedStatus !== "ALL" && hasMore) {
-        summaryEl.textContent = `Showing ${filteredCount} matching of ${services.length} loaded (${totalCount} total)`;
-      } else {
-        summaryEl.textContent = `Showing ${filteredCount} of ${totalCount} endpoints`;
-      }
+      summaryEl.textContent = `Showing ${visibleCount} of ${totalCount} endpoints`;
     }
 
     if (scrollSentinel) {
@@ -254,31 +130,32 @@ export async function initApiServicesPage(prefersReducedMotion) {
   function renderBoard(shouldAnimate) {
     tooltip.hide();
     board.innerHTML = "";
+    rowCache.clear();
 
-    const filtered = services.filter(
-      (api) => selectedStatus === "ALL" || api.status === selectedStatus
-    );
+    updateSummaryAndPagination(services.length);
 
-    updateSummaryAndPagination(filtered.length);
-
-    if (filtered.length === 0) {
-      const hasActiveFilters = searchQuery.trim().length > 0 || selectedStatus !== "ALL";
+    if (services.length === 0) {
+      const hasActiveSearch = searchQuery.trim().length > 0;
       renderBoardMessageState(
         board,
-        hasActiveFilters ? "No API services match your filter" : "No active API services",
-        hasActiveFilters
-          ? "Try adjusting your search query or status filter."
+        hasActiveSearch ? "No API services match your search" : "No active API services",
+        hasActiveSearch
+          ? "Try adjusting your search query."
           : "No active API endpoints are currently configured for monitoring.",
-        hasActiveFilters ? "Reset Filters" : undefined,
-        hasActiveFilters ? resetFilters : undefined
+        hasActiveSearch ? "Reset Search" : undefined,
+        hasActiveSearch ? resetSearch : undefined
       );
       return;
     }
 
     const rows = [];
-    for (const apiItem of filtered) {
-      const row = createApiRow(apiItem, activeWindowKey, tooltip);
+    for (const apiItem of services) {
+      const row = createApiRow(apiItem, windowMeta, tooltip);
       board.appendChild(row);
+      rowCache.set(apiItem.endpoint, {
+        signature: buildBoardRowSignature(apiItem, windowMeta),
+        el: row,
+      });
       rows.push(row);
     }
 
@@ -287,15 +164,76 @@ export async function initApiServicesPage(prefersReducedMotion) {
     }
   }
 
+  async function pollServices(signal) {
+    if (isLoadingMore) return;
+    const targetCount = Math.max(PAGE_LIMIT, services.length);
+    const search = searchQuery.trim() || undefined;
+    const durationAtStart = selectedDuration;
+    const searchAtStart = searchQuery;
+
+    const collected = [];
+    let cursor = undefined;
+    let lastData = null;
+
+    while (collected.length < targetCount) {
+      const batchLimit = Math.min(50, targetCount - collected.length);
+      const data = await fetchApiUptime(
+        {
+          limit: batchLimit,
+          cursor,
+          search,
+          duration: durationAtStart,
+        },
+        signal
+      );
+      if (!board.isConnected) return;
+      if (selectedDuration !== durationAtStart || searchQuery !== searchAtStart) return;
+
+      lastData = data;
+      const incoming = Array.isArray(data?.services) ? data.services : [];
+      collected.push(...incoming);
+      cursor = data?.nextCursor ?? null;
+      if (!data?.hasMore || !cursor) break;
+    }
+
+    if (!lastData) return;
+    services = collected;
+    nextCursor = lastData?.nextCursor ?? null;
+    hasMore = Boolean(lastData?.hasMore && nextCursor);
+    totalCount = typeof lastData?.total === "number" ? lastData.total : services.length;
+    windowMeta = getDurationWindowMeta(durationAtStart, lastData);
+
+    updateSummaryAndPagination(services.length);
+
+    if (services.length === 0 || rowCache.size === 0) {
+      renderBoard(false);
+      return;
+    }
+
+    patchBoardRows({
+      board,
+      items: services,
+      getKey: (item) => item.endpoint,
+      createRow: createApiRow,
+      windowMeta,
+      rowCache,
+      tooltip,
+    });
+  }
+
+  const poller = createUptimePoller(board, pollServices, DEFAULT_POLL_INTERVAL_MS);
+
   async function loadServices({ append = false } = {}) {
     if (append) {
       if (isLoadingMore || !hasMore || !nextCursor) return;
       isLoadingMore = true;
       scrollLoader?.classList.remove("hidden");
     } else {
+      poller.abortPoll();
       controller?.abort();
       controller = new AbortController();
       isLoadingMore = false;
+      rowCache.clear();
       renderBoardLoadingState(board, 3);
       scrollSentinel?.classList.add("hidden");
       scrollLoader?.classList.add("hidden");
@@ -307,6 +245,7 @@ export async function initApiServicesPage(prefersReducedMotion) {
           limit: PAGE_LIMIT,
           cursor: append ? nextCursor : undefined,
           search: searchQuery.trim() || undefined,
+          duration: selectedDuration,
         },
         controller?.signal
       );
@@ -317,9 +256,25 @@ export async function initApiServicesPage(prefersReducedMotion) {
       nextCursor = data?.nextCursor ?? null;
       hasMore = Boolean(data?.hasMore && nextCursor);
       totalCount = typeof data?.total === "number" ? data.total : services.length;
+      windowMeta = getDurationWindowMeta(selectedDuration, data);
 
-      activeWindowKey = getWindowKey();
-      renderBoard(!append);
+      if (append) {
+        updateSummaryAndPagination(services.length);
+        const rows = [];
+        for (const apiItem of incoming) {
+          const row = createApiRow(apiItem, windowMeta, tooltip);
+          board.appendChild(row);
+          rowCache.set(apiItem.endpoint, {
+            signature: buildBoardRowSignature(apiItem, windowMeta),
+            el: row,
+          });
+          rows.push(row);
+        }
+        animateBoardEntrance(board, rows, prefersReducedMotion);
+      } else {
+        renderBoard(true);
+      }
+      poller.markFetched();
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return;
@@ -344,20 +299,25 @@ export async function initApiServicesPage(prefersReducedMotion) {
     }
   }
 
-  const dropdown = createStatusDropdownController(
+  createDropdownController({
+    dropdownId: "api-duration-dropdown",
+    triggerId: "api-duration-trigger",
+    triggerLabelId: "api-duration-trigger-label",
+    chevronId: "api-duration-chevron",
+    menuId: "api-duration-menu",
+    options: DURATION_OPTIONS,
+    defaultValue: DEFAULT_DURATION,
     prefersReducedMotion,
-    (nextStatus) => {
-      selectedStatus = nextStatus;
-      renderBoard(false);
-    }
-  );
+    onChange: (nextDuration) => {
+      selectedDuration = nextDuration;
+      void loadServices({ append: false });
+    },
+  });
 
-  function resetFilters() {
+  function resetSearch() {
     const hadSearch = searchQuery.trim().length > 0;
     searchQuery = "";
-    selectedStatus = "ALL";
     if (searchInput) searchInput.value = "";
-    dropdown.setValue("ALL");
     searchClear?.classList.add("hidden");
 
     if (hadSearch) {
@@ -411,13 +371,6 @@ export async function initApiServicesPage(prefersReducedMotion) {
   if (scrollObserver && scrollSentinel) {
     scrollObserver.observe(scrollSentinel);
   }
-
-  bindBreakpointSync(board, () => {
-    activeWindowKey = getWindowKey();
-    if (services.length > 0) {
-      renderBoard(true);
-    }
-  });
 
   await loadServices({ append: false });
 }

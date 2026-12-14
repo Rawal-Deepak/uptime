@@ -2,6 +2,11 @@ import { Router, type Response, type Request } from "express";
 import { Prisma, prisma } from "../../../database/src/index.ts";
 import { api_endpoint_schema } from "../../middleware/validation_middleware.ts";
 import { clampInt } from "../../utils/helpers.ts";
+import {
+  fetchAdminMaintenanceSummaries,
+  resolveMaintenanceRangeFromInput,
+  serializeMaintenanceWindow,
+} from "../../utils/maintenance.ts";
 import { send_response } from "../../utils/response.ts";
 import { HttpStatusCode } from "../../utils/status_codes.ts";
 
@@ -22,9 +27,12 @@ function toPrismaJsonValue(
 /** GET /api/v1/admin/manage-api/apis */
 api_management_router.get("/apis", async (req: Request, res: Response) => {
   try {
-    const apis = await prisma.apiEndpoint.findMany({
-      orderBy: { createdAt: "asc" },
-    });
+    const [apis, maintenanceSummaries] = await Promise.all([
+      prisma.apiEndpoint.findMany({
+        orderBy: { createdAt: "asc" },
+      }),
+      fetchAdminMaintenanceSummaries("api"),
+    ]);
 
     if (apis.length === 0) {
       return send_response(
@@ -37,11 +45,21 @@ api_management_router.get("/apis", async (req: Request, res: Response) => {
       );
     }
 
+    const enrichedApis = apis.map((api) => {
+      const summary = maintenanceSummaries.get(api.endpoint);
+      return {
+        ...api,
+        activeMaintenance: summary?.activeMaintenance ?? null,
+        upcomingMaintenanceCount: summary?.upcomingCount ?? 0,
+        nextUpcomingMaintenance: summary?.nextUpcoming ?? null,
+      };
+    });
+
     return send_response(
       HttpStatusCode.OK,
       true,
       "APIs fetched successfully.",
-      { apis },
+      { apis: enrichedApis },
       req,
       res,
     );
@@ -57,6 +75,58 @@ api_management_router.get("/apis", async (req: Request, res: Response) => {
     );
   }
 });
+
+/** GET /api/v1/admin/manage-api/apis/maintenance */
+api_management_router.get(
+  "/apis/maintenance",
+  async (req: Request, res: Response) => {
+    try {
+      const endpoint =
+        typeof req.query["endpoint"] === "string"
+          ? req.query["endpoint"].trim()
+          : "";
+
+      if (!endpoint) {
+        return send_response(
+          HttpStatusCode.BAD_REQUEST,
+          false,
+          "Query parameter 'endpoint' is required.",
+          null,
+          req,
+          res,
+        );
+      }
+
+      const rows = await prisma.apiMaintenanceWindow.findMany({
+        where: { endpoint },
+        orderBy: [{ startAt: "desc" }],
+      });
+
+      const now = new Date();
+      return send_response(
+        HttpStatusCode.OK,
+        true,
+        "API maintenance windows fetched successfully.",
+        {
+          endpoint,
+          windows: rows.map((row) => serializeMaintenanceWindow(row, now)),
+        },
+        req,
+        res,
+      );
+    } catch (err) {
+      console.error("ADMIN GET API MAINTENANCE: ", err);
+      return send_response(
+        HttpStatusCode.INTERNAL_SERVER_ERROR,
+        false,
+        "Internal Server Error!",
+        null,
+        req,
+        res,
+      );
+    }
+  },
+);
 
 /** GET /api/v1/admin/manage-api/apis/requests */
 api_management_router.get(
@@ -214,40 +284,56 @@ api_management_router.post("/apis", async (req: Request, res: Response) => {
           );
         }
 
-        const metric = await prisma.apiDailyMetric.upsert({
-          where: {
-            endpoint_date: {
-              endpoint: payload.endpoint,
-              date: payload.date,
-            },
-          },
-          update: {
-            status: "MAINTENANCE",
-          },
-          create: {
+        const range = resolveMaintenanceRangeFromInput(payload);
+        const created = await prisma.apiMaintenanceWindow.create({
+          data: {
             endpoint: payload.endpoint,
-            date: payload.date,
-            status: "MAINTENANCE",
-            totalChecks: 0,
-            operationalCount: 0,
-            degradedCount: 0,
-            downCount: 0,
-            timeoutCount: 0,
-            networkErrorCount: 0,
-            successCount: 0,
-            uptimePercentage: 0,
-            avgResponseTimeMs: 0,
-            minResponseTimeMs: 0,
-            maxResponseTimeMs: 0,
-            p95ResponseTimeMs: 0,
+            title: range.title,
+            startAt: range.startAt,
+            endAt: range.endAt,
+          },
+        });
+
+        return send_response(
+          HttpStatusCode.CREATED,
+          true,
+          "API maintenance scheduled successfully.",
+          { window: serializeMaintenanceWindow(created) },
+          req,
+          res,
+        );
+      }
+
+      case "UPDATE_MAINTENANCE": {
+        const updated = await prisma.apiMaintenanceWindow.update({
+          where: { id: payload.id },
+          data: {
+            title: payload.title,
+            startAt: payload.startAt,
+            endAt: payload.endAt,
           },
         });
 
         return send_response(
           HttpStatusCode.OK,
           true,
-          "API maintenance scheduled successfully.",
-          { metric },
+          "API maintenance updated successfully.",
+          { window: serializeMaintenanceWindow(updated) },
+          req,
+          res,
+        );
+      }
+
+      case "DELETE_MAINTENANCE": {
+        const deleted = await prisma.apiMaintenanceWindow.delete({
+          where: { id: payload.id },
+        });
+
+        return send_response(
+          HttpStatusCode.OK,
+          true,
+          "API maintenance deleted successfully.",
+          { window: serializeMaintenanceWindow(deleted) },
           req,
           res,
         );
@@ -257,7 +343,7 @@ api_management_router.post("/apis", async (req: Request, res: Response) => {
         return send_response(
           HttpStatusCode.BAD_REQUEST,
           false,
-          "Action must be CREATE, UPDATE, DELETE, or MAINTENANCE.",
+          "Action must be CREATE, UPDATE, DELETE, MAINTENANCE, UPDATE_MAINTENANCE, or DELETE_MAINTENANCE.",
           null,
           req,
           res,
@@ -281,7 +367,7 @@ api_management_router.post("/apis", async (req: Request, res: Response) => {
         return send_response(
           HttpStatusCode.NOT_FOUND,
           false,
-          "API endpoint not found.",
+          "API endpoint or maintenance window not found.",
           null,
           req,
           res,

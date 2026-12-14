@@ -1,6 +1,11 @@
 import { Router, type Response, type Request } from "express";
 import { Prisma, prisma } from "../../../database/src/index.ts";
 import { http_portal_schema } from "../../middleware/validation_middleware.ts";
+import {
+  fetchAdminMaintenanceSummaries,
+  resolveMaintenanceRangeFromInput,
+  serializeMaintenanceWindow,
+} from "../../utils/maintenance.ts";
 import { send_response } from "../../utils/response.ts";
 import { HttpStatusCode } from "../../utils/status_codes.ts";
 
@@ -9,9 +14,12 @@ export const http_portal_router = Router();
 /** GET /api/v1/admin/manage-http/portals */
 http_portal_router.get("/portals", async (req: Request, res: Response) => {
   try {
-    const portals = await prisma.httpPanel.findMany({
-      orderBy: { createdAt: "asc" },
-    });
+    const [portals, maintenanceSummaries] = await Promise.all([
+      prisma.httpPanel.findMany({
+        orderBy: { createdAt: "asc" },
+      }),
+      fetchAdminMaintenanceSummaries("http"),
+    ]);
 
     if (portals.length === 0) {
       return send_response(
@@ -24,11 +32,21 @@ http_portal_router.get("/portals", async (req: Request, res: Response) => {
       );
     }
 
+    const enrichedPortals = portals.map((portal) => {
+      const summary = maintenanceSummaries.get(portal.url);
+      return {
+        ...portal,
+        activeMaintenance: summary?.activeMaintenance ?? null,
+        upcomingMaintenanceCount: summary?.upcomingCount ?? 0,
+        nextUpcomingMaintenance: summary?.nextUpcoming ?? null,
+      };
+    });
+
     return send_response(
       HttpStatusCode.OK,
       true,
       "Portals fetched successfully.",
-      { portals },
+      { portals: enrichedPortals },
       req,
       res,
     );
@@ -44,6 +62,56 @@ http_portal_router.get("/portals", async (req: Request, res: Response) => {
     );
   }
 });
+
+/** GET /api/v1/admin/manage-http/portals/maintenance */
+http_portal_router.get(
+  "/portals/maintenance",
+  async (req: Request, res: Response) => {
+    try {
+      const url =
+        typeof req.query["url"] === "string" ? req.query["url"].trim() : "";
+
+      if (!url) {
+        return send_response(
+          HttpStatusCode.BAD_REQUEST,
+          false,
+          "Query parameter 'url' is required.",
+          null,
+          req,
+          res,
+        );
+      }
+
+      const rows = await prisma.httpMaintenanceWindow.findMany({
+        where: { url },
+        orderBy: [{ startAt: "desc" }],
+      });
+
+      const now = new Date();
+      return send_response(
+        HttpStatusCode.OK,
+        true,
+        "Portal maintenance windows fetched successfully.",
+        {
+          url,
+          windows: rows.map((row) => serializeMaintenanceWindow(row, now)),
+        },
+        req,
+        res,
+      );
+    } catch (err) {
+      console.error("ADMIN GET PORTAL MAINTENANCE: ", err);
+      return send_response(
+        HttpStatusCode.INTERNAL_SERVER_ERROR,
+        false,
+        "Internal Server Error!",
+        null,
+        req,
+        res,
+      );
+    }
+  },
+);
 
 /** POST /api/v1/admin/manage-http/portals */
 http_portal_router.post("/portals", async (req: Request, res: Response) => {
@@ -122,40 +190,56 @@ http_portal_router.post("/portals", async (req: Request, res: Response) => {
           );
         }
 
-        const metric = await prisma.httpDailyMetric.upsert({
-          where: {
-            url_date: {
-              url: payload.url,
-              date: payload.date,
-            },
-          },
-          update: {
-            status: "MAINTENANCE",
-          },
-          create: {
+        const range = resolveMaintenanceRangeFromInput(payload);
+        const created = await prisma.httpMaintenanceWindow.create({
+          data: {
             url: payload.url,
-            date: payload.date,
-            status: "MAINTENANCE",
-            totalChecks: 0,
-            operationalCount: 0,
-            degradedCount: 0,
-            downCount: 0,
-            timeoutCount: 0,
-            networkErrorCount: 0,
-            successCount: 0,
-            uptimePercentage: 0,
-            avgResponseTimeMs: 0,
-            minResponseTimeMs: 0,
-            maxResponseTimeMs: 0,
-            p95ResponseTimeMs: 0,
+            title: range.title,
+            startAt: range.startAt,
+            endAt: range.endAt,
+          },
+        });
+
+        return send_response(
+          HttpStatusCode.CREATED,
+          true,
+          "Portal maintenance scheduled successfully.",
+          { window: serializeMaintenanceWindow(created) },
+          req,
+          res,
+        );
+      }
+
+      case "UPDATE_MAINTENANCE": {
+        const updated = await prisma.httpMaintenanceWindow.update({
+          where: { id: payload.id },
+          data: {
+            title: payload.title,
+            startAt: payload.startAt,
+            endAt: payload.endAt,
           },
         });
 
         return send_response(
           HttpStatusCode.OK,
           true,
-          "Portal maintenance scheduled successfully.",
-          { metric },
+          "Portal maintenance updated successfully.",
+          { window: serializeMaintenanceWindow(updated) },
+          req,
+          res,
+        );
+      }
+
+      case "DELETE_MAINTENANCE": {
+        const deleted = await prisma.httpMaintenanceWindow.delete({
+          where: { id: payload.id },
+        });
+
+        return send_response(
+          HttpStatusCode.OK,
+          true,
+          "Portal maintenance deleted successfully.",
+          { window: serializeMaintenanceWindow(deleted) },
           req,
           res,
         );
@@ -165,7 +249,7 @@ http_portal_router.post("/portals", async (req: Request, res: Response) => {
         return send_response(
           HttpStatusCode.BAD_REQUEST,
           false,
-          "Action must be CREATE, UPDATE, DELETE, or MAINTENANCE.",
+          "Action must be CREATE, UPDATE, DELETE, MAINTENANCE, UPDATE_MAINTENANCE, or DELETE_MAINTENANCE.",
           null,
           req,
           res,
@@ -196,7 +280,7 @@ http_portal_router.post("/portals", async (req: Request, res: Response) => {
         return send_response(
           HttpStatusCode.NOT_FOUND,
           false,
-          "Portal not found.",
+          "Portal or maintenance window not found.",
           null,
           req,
           res,

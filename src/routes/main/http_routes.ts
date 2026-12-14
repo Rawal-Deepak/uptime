@@ -1,112 +1,66 @@
-import {
-  Router,
-  type NextFunction,
-  type Request,
-  type Response,
-} from "express";
+import { Router, type Request, type Response } from "express";
 import { prisma } from "../../../database/src/index.ts";
-import {
-  buildWindowSection,
-  extractHost,
-  getIstDateKeys,
-  type MetricSliceRow,
-} from "../../utils/helpers.ts";
+import { HTTP_CONFIG } from "../../config/http_config.ts";
+import { UPTIME_CONFIG } from "../../config/uptime_config.ts";
+import { extractHost, resolveDurationConfig } from "../../utils/helpers.ts";
 import { send_response } from "../../utils/response.ts";
 import { HttpStatusCode } from "../../utils/status_codes.ts";
-
-const TOTAL_DAYS = 90;
-const SECTION_SIZES = {
-  ninety: 90,
-  sixty: 60,
-  thirty: 30,
-} as const;
+import { fetchUptimeSections } from "../../utils/uptime_query.ts";
 
 export const http_router = Router();
 
 /** GET /api/v1/http-portals/uptime */
 http_router.get("/uptime", async (req: Request, res: Response) => {
   try {
+    const durationCfg = resolveDurationConfig(req.query["duration"]);
     const panels = await prisma.httpPanel.findMany({
       where: { isActive: true },
       orderBy: { createdAt: "asc" },
       select: { name: true, url: true },
     });
 
-    if (panels.length === 0) {
-      return send_response(
-        HttpStatusCode.OK,
-        true,
-        "Portals fetched successfully.",
-        { portals: [] },
-        req,
-        res,
-      );
-    }
-
     const urls = panels.map((p) => p.url);
-    const { fromDate, toDate, dateKeys } = getIstDateKeys(TOTAL_DAYS);
-
-    const [latestMetricChecks, dailyMetrics] = await Promise.all([
-      prisma.httpDailyMetric.findMany({
-        where: { url: { in: urls } },
-        distinct: ["url"],
-        orderBy: [{ date: "desc" }],
-        select: { url: true, status: true },
-      }),
-      prisma.httpDailyMetric.findMany({
-        where: { url: { in: urls }, date: { gte: fromDate, lte: toDate } },
-        select: {
-          url: true,
-          date: true,
-          status: true,
-          totalChecks: true,
-          operationalCount: true,
-          degradedCount: true,
-          downCount: true,
-          timeoutCount: true,
-          networkErrorCount: true,
-          successCount: true,
-          uptimePercentage: true,
-        },
-      }),
-    ]);
-
-    const latestMetricStatusByUrl = new Map(
-      latestMetricChecks.map((m) => [m.url, m.status]),
-    );
-    const metricsByUrl = new Map<string, Map<string, MetricSliceRow>>();
-
-    for (const metric of dailyMetrics) {
-      let byDate = metricsByUrl.get(metric.url);
-      if (!byDate) {
-        byDate = new Map();
-        metricsByUrl.set(metric.url, byDate);
-      }
-      byDate.set(metric.date.toISOString().slice(0, 10), metric);
-    }
-
-    const sixtyKeys = dateKeys.slice(-SECTION_SIZES.sixty);
-    const thirtyKeys = dateKeys.slice(-SECTION_SIZES.thirty);
+    const uptimeData = await fetchUptimeSections({
+      target: "http",
+      keys: urls,
+      durationCfg,
+      intervalMs: HTTP_CONFIG.intervalMs,
+      maxBars: UPTIME_CONFIG.barCount,
+    });
 
     const portals = panels.map((panel) => {
-      const byDate =
-        metricsByUrl.get(panel.url) ?? new Map<string, MetricSliceRow>();
+      const section = uptimeData.sectionByKey.get(panel.url);
       return {
         name: panel.name,
         host: extractHost(panel.url),
         url: panel.url,
-        status: latestMetricStatusByUrl.get(panel.url) ?? "UNKNOWN",
-        ninety: buildWindowSection(dateKeys, byDate),
-        sixty: buildWindowSection(sixtyKeys, byDate),
-        thirty: buildWindowSection(thirtyKeys, byDate),
+        status: uptimeData.statusByKey.get(panel.url) ?? "UNKNOWN",
+        uptime: section?.uptime ?? 0,
+        bars: section?.bars ?? [],
+        activeMaintenance:
+          uptimeData.activeMaintenanceByKey.get(panel.url) ?? null,
+        upcomingMaintenances:
+          uptimeData.upcomingMaintenancesByKey.get(panel.url) ?? [],
       };
     });
 
     return send_response(
       HttpStatusCode.OK,
       true,
-      "Portals uptime fetched successfully.",
-      { portals },
+      panels.length === 0
+        ? "Portals fetched successfully."
+        : "Portals uptime fetched successfully.",
+      {
+        duration: uptimeData.duration,
+        barLayout: uptimeData.barLayout,
+        barCount: uptimeData.barCount,
+        bucketMs: uptimeData.bucketMs,
+        windowStart: uptimeData.windowStart,
+        windowEnd: uptimeData.windowEnd,
+        rangeLabel: uptimeData.rangeLabel,
+        endLabel: uptimeData.endLabel,
+        portals,
+      },
       req,
       res,
     );

@@ -37,10 +37,7 @@ export interface ApiDailyAggregationRow {
   status: MonitorUptimeStatus;
   totalChecks: number;
   operationalCount: number;
-  degradedCount: number;
   downCount: number;
-  timeoutCount: number;
-  networkErrorCount: number;
   successCount: number;
   uptimePercentage: number;
   avgResponseTimeMs: number;

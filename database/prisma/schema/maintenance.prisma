@@ -1,0 +1,29 @@
+model HttpMaintenanceWindow {
+    id      String    @id @default(cuid())
+    url     String
+    URL     HttpPanel @relation(references: [url], fields: [url], onDelete: Cascade, onUpdate: Cascade)
+    title   String?
+    startAt DateTime
+    endAt   DateTime
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([url, startAt, endAt])
+    @@index([startAt, endAt])
+}
+
+model ApiMaintenanceWindow {
+    id          String      @id @default(cuid())
+    endpoint    String
+    endpointURL ApiEndpoint @relation(references: [endpoint], fields: [endpoint], onDelete: Cascade, onUpdate: Cascade)
+    title       String?
+    startAt     DateTime
+    endAt       DateTime
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([endpoint, startAt, endAt])
+    @@index([startAt, endAt])
+}

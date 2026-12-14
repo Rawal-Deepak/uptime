@@ -3,8 +3,9 @@ import { createLogger } from "./src/utils/helpers.ts";
 import { startApiDailyAggregator } from "./src/worker/aggregators/api_daily_aggregator.ts";
 import { startHttpDailyAggregator } from "./src/worker/aggregators/http_daily_aggregator.ts";
 import { startApiWorker } from "./src/worker/api_worker.ts";
-import { startCleanupWorker } from "./src/worker/cleanup_worker.ts";
+// import { startCleanupWorker } from "./src/worker/cleanup_worker.ts";
 import { startHttpWorker } from "./src/worker/http_worker.ts";
+import { startLogsSyncWorker } from "./src/worker/logs_sync_worker.ts";
 
 const log = createLogger("SYSTEM");
 const AGGREGATOR_BACKFILL_DAYS = 2;
@@ -20,14 +21,18 @@ function initRuntimeHandles() {
     await apiAggregator.runBackfill();
   });
 
-  const cleanupWorker = startCleanupWorker();
+  const logsSyncWorker = startLogsSyncWorker();
+
+  // Cleanup worker disabled for now until retention/cleanup requirements are finalized.
+  // const cleanupWorker = startCleanupWorker();
 
   return {
     httpAggregator,
     httpWorker,
     apiAggregator,
     apiWorker,
-    cleanupWorker,
+    logsSyncWorker,
+    // cleanupWorker,
   };
 }
 
@@ -58,11 +63,15 @@ function createShutdownHandler(
       }
     }
 
-    await Promise.all([handles.httpWorker.stop(), handles.apiWorker.stop()]);
+    await Promise.all([
+      handles.httpWorker.stop(),
+      handles.apiWorker.stop(),
+      handles.logsSyncWorker.stop(),
+    ]);
     await Promise.all([
       handles.httpAggregator.stop(),
       handles.apiAggregator.stop(),
-      handles.cleanupWorker.stop(),
+      // handles.cleanupWorker.stop(),
     ]);
     await disconnect_prisma();
     process.exit(code);
@@ -100,12 +109,13 @@ export function startWorkers(options?: StartWorkersOptions) {
       workers: {
         http: handles.httpWorker.getStatus(),
         api: handles.apiWorker.getStatus(),
+        logsSync: handles.logsSyncWorker.getStatus(),
       },
       aggregators: {
         http: handles.httpAggregator.getStatus(),
         api: handles.apiAggregator.getStatus(),
       },
-      cleanup: handles.cleanupWorker.getStatus(),
+      // cleanup: handles.cleanupWorker.getStatus(),
     }),
   };
 }

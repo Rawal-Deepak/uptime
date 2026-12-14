@@ -3,12 +3,21 @@ import { ApiError } from "../api/client.js";
 import {
   createAdminApi,
   deleteAdminApi,
+  deleteApiMaintenance,
   fetchAdminApiRequests,
   fetchAdminApis,
+  fetchApiMaintenances,
   scheduleApiMaintenance,
   updateAdminApi,
+  updateApiMaintenance,
 } from "../api/apis.js";
-import { STATUS_META, renderBoardMessageState } from "../utils/uptime-board.js";
+import { createMaintenanceModalController } from "../utils/maintenance-modal.js";
+import {
+  STATUS_META,
+  formatIstWindowRange,
+  normalizeDisplayStatus,
+  renderBoardMessageState,
+} from "../utils/uptime-board.js";
 
 const API_BATCH_SIZE = 20;
 
@@ -149,7 +158,7 @@ function renderRequestLogsTable(container, requests, errorsOnly) {
 
     const statusTd = document.createElement("td");
     statusTd.className = "whitespace-nowrap px-4 py-3";
-    const meta = STATUS_META[logItem.status] ?? STATUS_META.UNKNOWN;
+    const meta = STATUS_META[normalizeDisplayStatus(logItem.status)] ?? STATUS_META.UNKNOWN;
     const statusPill = document.createElement("span");
     statusPill.className = `inline-flex items-center gap-1.5 font-medium ${meta.textClass}`;
     const dot = document.createElement("span");
@@ -179,7 +188,7 @@ function renderRequestLogsTable(container, requests, errorsOnly) {
     } else {
       const okSpan = document.createElement("span");
       okSpan.className = "text-zinc-500";
-      okSpan.textContent = logItem.status === "DEGRADED" ? "Latency exceeded threshold" : "—";
+      okSpan.textContent = "—";
       errorTd.appendChild(okSpan);
     }
 
@@ -204,6 +213,19 @@ function createApiTableRow(apiItem, { onEdit, onDelete, onMaintenance, onInspect
   nameP.className = "font-medium text-zinc-100";
   nameP.textContent = apiItem.name;
   nameTd.appendChild(nameP);
+  if (apiItem.activeMaintenance) {
+    const maintBadge = document.createElement("span");
+    maintBadge.className =
+      "mt-1 inline-flex items-center gap-1.5 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/15 px-2 py-0.5 text-[10px] font-medium text-[#93C5FD]";
+    maintBadge.textContent = `Maintenance: ${formatIstWindowRange(apiItem.activeMaintenance.startAt, apiItem.activeMaintenance.endAt)}`;
+    nameTd.appendChild(maintBadge);
+  } else if (apiItem.upcomingMaintenanceCount > 0 && apiItem.nextUpcomingMaintenance) {
+    const schedBadge = document.createElement("span");
+    schedBadge.className =
+      "mt-1 inline-flex items-center gap-1.5 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-300";
+    schedBadge.textContent = `Scheduled (${apiItem.upcomingMaintenanceCount}): ${formatIstWindowRange(apiItem.nextUpcomingMaintenance.startAt, apiItem.nextUpcomingMaintenance.endAt)}`;
+    nameTd.appendChild(schedBadge);
+  }
 
   // Method
   const methodTd = document.createElement("td");
@@ -500,11 +522,16 @@ export async function initApiManagementPage(prefersReducedMotion) {
   const maintenanceModal = document.getElementById("maintenance-api-modal");
   const maintenanceDialog = document.getElementById("maintenance-api-dialog");
   const maintenanceApiNameEl = document.getElementById("maintenance-api-name");
-  const maintenanceDateInput = document.getElementById("maintenance-api-date");
+  const maintenanceTitleInput = document.getElementById("maintenance-api-title");
+  const maintenanceStartInput = document.getElementById("maintenance-api-start");
+  const maintenanceEndInput = document.getElementById("maintenance-api-end");
   const maintenanceFeedbackEl = document.getElementById("maintenance-api-feedback");
   const closeMaintenanceBtn = document.getElementById("close-maintenance-api-modal-btn");
   const cancelMaintenanceBtn = document.getElementById("cancel-maintenance-api-modal-btn");
+  const cancelEditMaintenanceBtn = document.getElementById("cancel-edit-maintenance-api-btn");
   const confirmMaintenanceBtn = document.getElementById("confirm-maintenance-api-modal-btn");
+  const maintenanceListEl = document.getElementById("maintenance-api-list");
+  const maintenanceListCountEl = document.getElementById("maintenance-api-list-count");
 
   const requestsModal = document.getElementById("api-requests-modal");
   const requestsDialog = document.getElementById("api-requests-dialog");
@@ -529,9 +556,32 @@ export async function initApiManagementPage(prefersReducedMotion) {
   let selectedStatus = "all";
   let editingApiId = null;
   let deletingApi = null;
-  let maintenanceApi = null;
   let inspectingApi = null;
   let requestsErrorsOnly = false;
+
+  const maintenanceController = createMaintenanceModalController({
+    modal: maintenanceModal,
+    dialog: maintenanceDialog,
+    targetNameEl: maintenanceApiNameEl,
+    titleInput: maintenanceTitleInput,
+    startInput: maintenanceStartInput,
+    endInput: maintenanceEndInput,
+    feedbackEl: maintenanceFeedbackEl,
+    closeBtn: closeMaintenanceBtn,
+    cancelBtn: cancelMaintenanceBtn,
+    cancelEditBtn: cancelEditMaintenanceBtn,
+    submitBtn: confirmMaintenanceBtn,
+    listEl: maintenanceListEl,
+    listCountEl: maintenanceListCountEl,
+    getTargetKey: (apiItem) => apiItem.endpoint,
+    getTargetLabel: (apiItem) => apiItem.name ?? apiItem.endpoint ?? "this API",
+    fetchWindows: fetchApiMaintenances,
+    createWindow: scheduleApiMaintenance,
+    updateWindow: updateApiMaintenance,
+    deleteWindow: deleteApiMaintenance,
+    prefersReducedMotion,
+    onChanged: loadApis,
+  });
 
   const statusDropdown = createApiStatusDropdownController(
     prefersReducedMotion,
@@ -574,7 +624,7 @@ export async function initApiManagementPage(prefersReducedMotion) {
         createApiTableRow(apiItem, {
           onEdit: (item) => setModalOpen(true, item),
           onDelete: (item) => setDeleteModalOpen(true, item),
-          onMaintenance: (item) => setMaintenanceModalOpen(true, item),
+          onMaintenance: (item) => maintenanceController.setOpen(true, item),
           onInspect: (item) => setRequestsModalOpen(true, item),
         })
       );
@@ -815,43 +865,6 @@ export async function initApiManagementPage(prefersReducedMotion) {
     }
   }
 
-  function getTodayDateString() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    const day = String(now.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
-  function setMaintenanceModalOpen(isOpen, apiToSchedule = null) {
-    if (!maintenanceModal) return;
-    maintenanceModal.classList.toggle("hidden", !isOpen);
-    maintenanceModal.classList.toggle("flex", isOpen);
-    maintenanceFeedbackEl?.classList.add("hidden");
-
-    if (isOpen && apiToSchedule) {
-      maintenanceApi = apiToSchedule;
-      if (maintenanceApiNameEl) {
-        maintenanceApiNameEl.textContent =
-          apiToSchedule.name ?? apiToSchedule.endpoint ?? "this API";
-      }
-      if (maintenanceDateInput) {
-        maintenanceDateInput.removeAttribute("min");
-        maintenanceDateInput.value = getTodayDateString();
-      }
-      if (maintenanceDialog && !prefersReducedMotion) {
-        animate(
-          maintenanceDialog,
-          { opacity: [0, 1], y: [10, 0], scale: [0.98, 1] },
-          { duration: 0.2, ease: [0.16, 1, 0.3, 1] }
-        );
-      }
-      maintenanceDateInput?.focus();
-    } else {
-      maintenanceApi = null;
-    }
-  }
-
   function syncRequestsFilterButtons() {
     if (requestsFilterAllBtn) {
       requestsFilterAllBtn.classList.toggle("bg-zinc-900", !requestsErrorsOnly);
@@ -980,12 +993,6 @@ export async function initApiManagementPage(prefersReducedMotion) {
     if (event.target === deleteModal) setDeleteModalOpen(false);
   });
 
-  closeMaintenanceBtn?.addEventListener("click", () => setMaintenanceModalOpen(false));
-  cancelMaintenanceBtn?.addEventListener("click", () => setMaintenanceModalOpen(false));
-  maintenanceModal?.addEventListener("click", (event) => {
-    if (event.target === maintenanceModal) setMaintenanceModalOpen(false);
-  });
-
   closeRequestsBtn?.addEventListener("click", () => setRequestsModalOpen(false));
   footerCloseRequestsBtn?.addEventListener("click", () => setRequestsModalOpen(false));
   requestsModal?.addEventListener("click", (event) => {
@@ -1010,41 +1017,6 @@ export async function initApiManagementPage(prefersReducedMotion) {
     void loadApiRequestLogs();
   });
 
-  confirmMaintenanceBtn?.addEventListener("click", async () => {
-    if (!maintenanceApi?.endpoint) return;
-    const selectedDate = String(maintenanceDateInput?.value ?? "").trim();
-    if (!selectedDate) {
-      showModalFeedback(
-        maintenanceFeedbackEl,
-        "Please select a maintenance date.",
-        true
-      );
-      return;
-    }
-
-    confirmMaintenanceBtn.disabled = true;
-    confirmMaintenanceBtn.textContent = "Scheduling...";
-
-    try {
-      await scheduleApiMaintenance(maintenanceApi.endpoint, selectedDate);
-      setMaintenanceModalOpen(false);
-      await loadApis();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        window.location.replace("/");
-        return;
-      }
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Unable to schedule API maintenance.";
-      showModalFeedback(maintenanceFeedbackEl, message, true);
-    } finally {
-      confirmMaintenanceBtn.disabled = false;
-      confirmMaintenanceBtn.textContent = "Confirm Maintenance";
-    }
-  });
-
   const handleModalEscape = (event) => {
     if (!tbody.isConnected) {
       document.removeEventListener("keydown", handleModalEscape);
@@ -1053,8 +1025,8 @@ export async function initApiManagementPage(prefersReducedMotion) {
     if (event.key !== "Escape") return;
     if (requestsModal && !requestsModal.classList.contains("hidden")) {
       setRequestsModalOpen(false);
-    } else if (maintenanceModal && !maintenanceModal.classList.contains("hidden")) {
-      setMaintenanceModalOpen(false);
+    } else if (maintenanceController.isOpen()) {
+      maintenanceController.setOpen(false);
     } else if (deleteModal && !deleteModal.classList.contains("hidden")) {
       setDeleteModalOpen(false);
     } else if (modal && !modal.classList.contains("hidden")) {

@@ -3,11 +3,16 @@ import { ApiError } from "../api/client.js";
 import {
   createAdminPortal,
   deleteAdminPortal,
+  deletePortalMaintenance,
   fetchAdminPortals,
+  fetchPortalMaintenances,
   schedulePortalMaintenance,
   updateAdminPortal,
+  updatePortalMaintenance,
 } from "../api/portals.js";
+import { createMaintenanceModalController } from "../utils/maintenance-modal.js";
 import {
+  formatIstWindowRange,
   renderBoardMessageState,
 } from "../utils/uptime-board.js";
 
@@ -46,6 +51,19 @@ function createPortalTableRow(portal, { onEdit, onDelete, onMaintenance }) {
     descP.className = "mt-0.5 text-xs text-zinc-500";
     descP.textContent = portal.description;
     nameTd.appendChild(descP);
+  }
+  if (portal.activeMaintenance) {
+    const maintBadge = document.createElement("span");
+    maintBadge.className =
+      "mt-1 inline-flex items-center gap-1.5 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/15 px-2 py-0.5 text-[10px] font-medium text-[#93C5FD]";
+    maintBadge.textContent = `Maintenance: ${formatIstWindowRange(portal.activeMaintenance.startAt, portal.activeMaintenance.endAt)}`;
+    nameTd.appendChild(maintBadge);
+  } else if (portal.upcomingMaintenanceCount > 0 && portal.nextUpcomingMaintenance) {
+    const schedBadge = document.createElement("span");
+    schedBadge.className =
+      "mt-1 inline-flex items-center gap-1.5 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-300";
+    schedBadge.textContent = `Scheduled (${portal.upcomingMaintenanceCount}): ${formatIstWindowRange(portal.nextUpcomingMaintenance.startAt, portal.nextUpcomingMaintenance.endAt)}`;
+    nameTd.appendChild(schedBadge);
   }
 
   // URL
@@ -313,11 +331,16 @@ export async function initPortalManagementPage(prefersReducedMotion) {
   const maintenanceModal = document.getElementById("maintenance-portal-modal");
   const maintenanceDialog = document.getElementById("maintenance-portal-dialog");
   const maintenancePortalNameEl = document.getElementById("maintenance-portal-name");
-  const maintenanceDateInput = document.getElementById("maintenance-portal-date");
+  const maintenanceTitleInput = document.getElementById("maintenance-portal-title");
+  const maintenanceStartInput = document.getElementById("maintenance-portal-start");
+  const maintenanceEndInput = document.getElementById("maintenance-portal-end");
   const maintenanceFeedbackEl = document.getElementById("maintenance-portal-feedback");
   const closeMaintenanceBtn = document.getElementById("close-maintenance-portal-modal-btn");
   const cancelMaintenanceBtn = document.getElementById("cancel-maintenance-portal-modal-btn");
+  const cancelEditMaintenanceBtn = document.getElementById("cancel-edit-maintenance-portal-btn");
   const confirmMaintenanceBtn = document.getElementById("confirm-maintenance-portal-modal-btn");
+  const maintenanceListEl = document.getElementById("maintenance-portal-list");
+  const maintenanceListCountEl = document.getElementById("maintenance-portal-list-count");
 
   if (!tbody || !tableWrapper || !tableState) return;
 
@@ -328,7 +351,30 @@ export async function initPortalManagementPage(prefersReducedMotion) {
   let selectedStatus = "all";
   let editingPortalId = null;
   let deletingPortal = null;
-  let maintenancePortal = null;
+
+  const maintenanceController = createMaintenanceModalController({
+    modal: maintenanceModal,
+    dialog: maintenanceDialog,
+    targetNameEl: maintenancePortalNameEl,
+    titleInput: maintenanceTitleInput,
+    startInput: maintenanceStartInput,
+    endInput: maintenanceEndInput,
+    feedbackEl: maintenanceFeedbackEl,
+    closeBtn: closeMaintenanceBtn,
+    cancelBtn: cancelMaintenanceBtn,
+    cancelEditBtn: cancelEditMaintenanceBtn,
+    submitBtn: confirmMaintenanceBtn,
+    listEl: maintenanceListEl,
+    listCountEl: maintenanceListCountEl,
+    getTargetKey: (portal) => portal.url,
+    getTargetLabel: (portal) => portal.name ?? portal.url ?? "this portal",
+    fetchWindows: fetchPortalMaintenances,
+    createWindow: schedulePortalMaintenance,
+    updateWindow: updatePortalMaintenance,
+    deleteWindow: deletePortalMaintenance,
+    prefersReducedMotion,
+    onChanged: loadPortals,
+  });
 
   const statusDropdown = createPortalStatusDropdownController(
     prefersReducedMotion,
@@ -431,7 +477,7 @@ export async function initPortalManagementPage(prefersReducedMotion) {
         createPortalTableRow(portal, {
           onEdit: (item) => setModalOpen(true, item),
           onDelete: (item) => setDeleteModalOpen(true, item),
-          onMaintenance: (item) => setMaintenanceModalOpen(true, item),
+          onMaintenance: (item) => maintenanceController.setOpen(true, item),
         })
       );
     }
@@ -586,106 +632,10 @@ export async function initPortalManagementPage(prefersReducedMotion) {
     }
   }
 
-  function getTodayDateString() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    const day = String(now.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
-  function setMaintenanceModalOpen(isOpen, portalToSchedule = null) {
-    if (!maintenanceModal) return;
-    maintenanceModal.classList.toggle("hidden", !isOpen);
-    maintenanceModal.classList.toggle("flex", isOpen);
-    maintenanceFeedbackEl?.classList.add("hidden");
-
-    if (isOpen && portalToSchedule) {
-      maintenancePortal = portalToSchedule;
-      if (maintenancePortalNameEl) {
-        maintenancePortalNameEl.textContent =
-          portalToSchedule.name ?? portalToSchedule.url ?? "this portal";
-      }
-      if (maintenanceDateInput) {
-        maintenanceDateInput.removeAttribute("min");
-        maintenanceDateInput.value = getTodayDateString();
-      }
-      if (maintenanceDialog && !prefersReducedMotion) {
-        animate(
-          maintenanceDialog,
-          { opacity: [0, 1], y: [10, 0], scale: [0.98, 1] },
-          { duration: 0.2, ease: [0.16, 1, 0.3, 1] }
-        );
-      }
-      maintenanceDateInput?.focus();
-    } else {
-      maintenancePortal = null;
-    }
-  }
-
-  searchInput?.addEventListener("input", renderFilteredPortals);
-  searchClear?.addEventListener("click", () => {
-    if (searchInput) {
-      searchInput.value = "";
-      searchInput.focus();
-    }
-    searchClear.classList.add("hidden");
-    renderFilteredPortals();
-  });
-
-  addBtn?.addEventListener("click", () => setModalOpen(true));
-  closeBtn?.addEventListener("click", () => setModalOpen(false));
-  cancelBtn?.addEventListener("click", () => setModalOpen(false));
-
-  modal?.addEventListener("click", (event) => {
-    if (event.target === modal) setModalOpen(false);
-  });
-
   closeDeleteBtn?.addEventListener("click", () => setDeleteModalOpen(false));
   cancelDeleteBtn?.addEventListener("click", () => setDeleteModalOpen(false));
   deleteModal?.addEventListener("click", (event) => {
     if (event.target === deleteModal) setDeleteModalOpen(false);
-  });
-
-  closeMaintenanceBtn?.addEventListener("click", () => setMaintenanceModalOpen(false));
-  cancelMaintenanceBtn?.addEventListener("click", () => setMaintenanceModalOpen(false));
-  maintenanceModal?.addEventListener("click", (event) => {
-    if (event.target === maintenanceModal) setMaintenanceModalOpen(false);
-  });
-
-  confirmMaintenanceBtn?.addEventListener("click", async () => {
-    if (!maintenancePortal?.url) return;
-    const selectedDate = String(maintenanceDateInput?.value ?? "").trim();
-    if (!selectedDate) {
-      showModalFeedback(
-        maintenanceFeedbackEl,
-        "Please select a maintenance date.",
-        true
-      );
-      return;
-    }
-
-    confirmMaintenanceBtn.disabled = true;
-    confirmMaintenanceBtn.textContent = "Scheduling...";
-
-    try {
-      await schedulePortalMaintenance(maintenancePortal.url, selectedDate);
-      setMaintenanceModalOpen(false);
-      await loadPortals();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        window.location.replace("/");
-        return;
-      }
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Unable to schedule portal maintenance.";
-      showModalFeedback(maintenanceFeedbackEl, message, true);
-    } finally {
-      confirmMaintenanceBtn.disabled = false;
-      confirmMaintenanceBtn.textContent = "Confirm Maintenance";
-    }
   });
 
   const handleModalEscape = (event) => {
@@ -694,8 +644,8 @@ export async function initPortalManagementPage(prefersReducedMotion) {
       return;
     }
     if (event.key !== "Escape") return;
-    if (maintenanceModal && !maintenanceModal.classList.contains("hidden")) {
-      setMaintenanceModalOpen(false);
+    if (maintenanceController.isOpen()) {
+      maintenanceController.setOpen(false);
     } else if (deleteModal && !deleteModal.classList.contains("hidden")) {
       setDeleteModalOpen(false);
     } else if (modal && !modal.classList.contains("hidden")) {

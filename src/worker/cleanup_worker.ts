@@ -11,6 +11,7 @@ export interface CleanupRunResult {
   cutoffDate: Date;
   deletedApiRequests: number;
   deletedHttpRequests: number;
+  deletedApiLogsBuckets: number;
   durationMs: number;
 }
 
@@ -19,7 +20,7 @@ function pause(ms: number): Promise<void> {
 }
 
 async function deleteOlderThanInBatches(
-  table: "ApiRequest" | "HttpRequest",
+  table: "ApiRequest" | "HttpRequest" | "ApiLogsBucket",
   cutoffDate: Date,
   isStopped: () => boolean,
 ): Promise<number> {
@@ -37,15 +38,25 @@ async function deleteOlderThanInBatches(
               LIMIT ${DELETE_BATCH_SIZE}
             )
           `
-        : await prisma.$executeRaw`
-            DELETE FROM "HttpRequest"
-            WHERE "id" IN (
-              SELECT "id"
-              FROM "HttpRequest"
-              WHERE "checkedAt" < ${cutoffDate}
-              LIMIT ${DELETE_BATCH_SIZE}
-            )
-          `;
+        : table === "HttpRequest"
+          ? await prisma.$executeRaw`
+              DELETE FROM "HttpRequest"
+              WHERE "id" IN (
+                SELECT "id"
+                FROM "HttpRequest"
+                WHERE "checkedAt" < ${cutoffDate}
+                LIMIT ${DELETE_BATCH_SIZE}
+              )
+            `
+          : await prisma.$executeRaw`
+              DELETE FROM "ApiLogsBucket"
+              WHERE "id" IN (
+                SELECT "id"
+                FROM "ApiLogsBucket"
+                WHERE "bucketStart" < ${cutoffDate}
+                LIMIT ${DELETE_BATCH_SIZE}
+              )
+            `;
 
     totalDeleted += affected;
     if (affected < DELETE_BATCH_SIZE) break;
@@ -91,6 +102,7 @@ export function startCleanupWorker() {
   let totalRuns = 0;
   let lastDeletedApiRequests = 0;
   let lastDeletedHttpRequests = 0;
+  let lastDeletedApiLogsBuckets = 0;
 
   async function runCleanup(): Promise<CleanupRunResult | null> {
     if (stopped) return null;
@@ -101,9 +113,14 @@ export function startCleanupWorker() {
       const cutoffDate = new Date(Date.now() - retentionDays * ONE_DAY_MS);
 
       try {
-        const [deletedApiRequests, deletedHttpRequests] = await Promise.all([
+        const [
+          deletedApiRequests,
+          deletedHttpRequests,
+          deletedApiLogsBuckets,
+        ] = await Promise.all([
           deleteOlderThanInBatches("ApiRequest", cutoffDate, () => stopped),
           deleteOlderThanInBatches("HttpRequest", cutoffDate, () => stopped),
+          deleteOlderThanInBatches("ApiLogsBucket", cutoffDate, () => stopped),
         ]);
 
         const durationMs = Math.round(performance.now() - start);
@@ -111,12 +128,14 @@ export function startCleanupWorker() {
         totalRuns += 1;
         lastDeletedApiRequests = deletedApiRequests;
         lastDeletedHttpRequests = deletedHttpRequests;
+        lastDeletedApiLogsBuckets = deletedApiLogsBuckets;
 
         log.info("Completed retention cleanup", {
           retentionDays,
           cutoffDate,
           deletedApiRequests,
           deletedHttpRequests,
+          deletedApiLogsBuckets,
           durationMs,
         });
 
@@ -124,6 +143,7 @@ export function startCleanupWorker() {
           cutoffDate,
           deletedApiRequests,
           deletedHttpRequests,
+          deletedApiLogsBuckets,
           durationMs,
         };
       } catch (error) {
@@ -168,6 +188,7 @@ export function startCleanupWorker() {
       totalRuns,
       lastDeletedApiRequests,
       lastDeletedHttpRequests,
+      lastDeletedApiLogsBuckets,
     }),
   };
 }

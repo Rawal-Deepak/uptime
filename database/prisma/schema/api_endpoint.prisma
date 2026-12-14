@@ -15,8 +15,9 @@ model ApiEndpoint {
     timeoutMs            Int?
     isActive             Boolean    @default(true)
 
-    request      ApiRequest[]
-    dailyMetrics ApiDailyMetric[]
+    request            ApiRequest[]
+    dailyMetrics       ApiDailyMetric[]
+    maintenanceWindows ApiMaintenanceWindow[]
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt

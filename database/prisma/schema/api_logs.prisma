@@ -1,0 +1,34 @@
+model ApiLogsBucket {
+    id          String   @id @default(cuid())
+    endpoint    String
+    bucketStart DateTime
+    bucketEnd   DateTime
+
+    total   Int @default(0)
+    success Int @default(0)
+    failed  Int @default(0)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([endpoint, bucketStart])
+    @@index([endpoint, bucketStart])
+    @@index([bucketStart])
+}
+
+model ApiLogsHourlyMetric {
+    id        String   @id @default(cuid())
+    endpoint  String
+    hourStart DateTime
+
+    total   Int @default(0)
+    success Int @default(0)
+    failed  Int @default(0)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([endpoint, hourStart])
+    @@index([endpoint, hourStart])
+    @@index([hourStart])
+}

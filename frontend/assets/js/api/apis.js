@@ -48,11 +48,37 @@ export function deleteAdminApi(id, signal) {
   );
 }
 
-/** Schedules maintenance for an API endpoint on a specific ISO date. */
-export function scheduleApiMaintenance(endpoint, date, signal) {
+/** Fetches maintenance windows (past, active, upcoming) for an API endpoint. */
+export function fetchApiMaintenances(endpoint, signal) {
+  return apiGet("/api/v1/admin/manage-api/apis/maintenance", {
+    params: { endpoint },
+    signal,
+  });
+}
+
+/** Schedules a maintenance window for an API endpoint. */
+export function scheduleApiMaintenance(endpoint, payload, signal) {
   return apiPost(
     "/api/v1/admin/manage-api/apis",
-    { action: "MAINTENANCE", endpoint, date },
+    { action: "MAINTENANCE", endpoint, ...payload },
+    { signal }
+  );
+}
+
+/** Updates an existing API endpoint maintenance window. */
+export function updateApiMaintenance(id, payload, signal) {
+  return apiPost(
+    "/api/v1/admin/manage-api/apis",
+    { action: "UPDATE_MAINTENANCE", id, ...payload },
+    { signal }
+  );
+}
+
+/** Deletes an API endpoint maintenance window. */
+export function deleteApiMaintenance(id, signal) {
+  return apiPost(
+    "/api/v1/admin/manage-api/apis",
+    { action: "DELETE_MAINTENANCE", id },
     { signal }
   );
 }

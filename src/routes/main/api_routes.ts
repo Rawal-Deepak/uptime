@@ -1,28 +1,21 @@
 import { Router, type Request, type Response } from "express";
 import { Prisma, prisma } from "../../../database/src/index.ts";
-import {
-  buildWindowSection,
-  clampInt,
-  getIstDateKeys,
-  type MetricSliceRow,
-} from "../../utils/helpers.ts";
+import { API_CONFIG } from "../../config/api_config.ts";
+import { UPTIME_CONFIG } from "../../config/uptime_config.ts";
+import { clampInt, resolveDurationConfig } from "../../utils/helpers.ts";
 import { send_response } from "../../utils/response.ts";
 import { HttpStatusCode } from "../../utils/status_codes.ts";
+import { fetchUptimeSections } from "../../utils/uptime_query.ts";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
-const TOTAL_DAYS = 90;
-const SECTION_SIZES = {
-  ninety: 90,
-  sixty: 60,
-  thirty: 30,
-} as const;
 
 export const api_router = Router();
 
 /** GET /api/v1/api-service/uptime */
 api_router.get("/uptime", async (req: Request, res: Response) => {
   try {
+    const durationCfg = resolveDurationConfig(req.query["duration"]);
     const limit = clampInt(req.query["limit"], DEFAULT_LIMIT, 1, MAX_LIMIT);
     const cursor =
       typeof req.query["cursor"] === "string" && req.query["cursor"].trim()
@@ -67,90 +60,46 @@ api_router.get("/uptime", async (req: Request, res: Response) => {
       ? (pageItems[pageItems.length - 1]?.id ?? null)
       : null;
 
-    if (pageItems.length === 0) {
-      return send_response(
-        HttpStatusCode.OK,
-        true,
-        "API services fetched successfully.",
-        {
-          services: [],
-          nextCursor: null,
-          hasMore: false,
-          total,
-        },
-        req,
-        res,
-      );
-    }
-
     const endpointPaths = pageItems.map((item) => item.endpoint);
-    const { fromDate, toDate, dateKeys } = getIstDateKeys(TOTAL_DAYS);
-
-    const [latestMetricChecks, dailyMetrics] = await Promise.all([
-      prisma.apiDailyMetric.findMany({
-        where: { endpoint: { in: endpointPaths } },
-        distinct: ["endpoint"],
-        orderBy: [{ date: "desc" }],
-        select: { endpoint: true, status: true },
-      }),
-      prisma.apiDailyMetric.findMany({
-        where: {
-          endpoint: { in: endpointPaths },
-          date: { gte: fromDate, lte: toDate },
-        },
-        select: {
-          endpoint: true,
-          date: true,
-          status: true,
-          totalChecks: true,
-          operationalCount: true,
-          degradedCount: true,
-          downCount: true,
-          timeoutCount: true,
-          networkErrorCount: true,
-          successCount: true,
-          uptimePercentage: true,
-        },
-      }),
-    ]);
-
-    const latestMetricStatusByEndpoint = new Map(
-      latestMetricChecks.map((m) => [m.endpoint, m.status]),
-    );
-    const metricsByEndpoint = new Map<string, Map<string, MetricSliceRow>>();
-
-    for (const metric of dailyMetrics) {
-      let byDate = metricsByEndpoint.get(metric.endpoint);
-      if (!byDate) {
-        byDate = new Map();
-        metricsByEndpoint.set(metric.endpoint, byDate);
-      }
-      byDate.set(metric.date.toISOString().slice(0, 10), metric);
-    }
-
-    const sixtyKeys = dateKeys.slice(-SECTION_SIZES.sixty);
-    const thirtyKeys = dateKeys.slice(-SECTION_SIZES.thirty);
+    const uptimeData = await fetchUptimeSections({
+      target: "api",
+      keys: endpointPaths,
+      durationCfg,
+      intervalMs: API_CONFIG.intervalMs,
+      maxBars: UPTIME_CONFIG.barCount,
+    });
 
     const services = pageItems.map((item) => {
-      const byDate =
-        metricsByEndpoint.get(item.endpoint) ??
-        new Map<string, MetricSliceRow>();
+      const section = uptimeData.sectionByKey.get(item.endpoint);
       return {
         name: item.name,
         method: item.method,
         endpoint: item.endpoint,
-        status: latestMetricStatusByEndpoint.get(item.endpoint) ?? "UNKNOWN",
-        ninety: buildWindowSection(dateKeys, byDate),
-        sixty: buildWindowSection(sixtyKeys, byDate),
-        thirty: buildWindowSection(thirtyKeys, byDate),
+        status: uptimeData.statusByKey.get(item.endpoint) ?? "UNKNOWN",
+        uptime: section?.uptime ?? 0,
+        bars: section?.bars ?? [],
+        activeMaintenance:
+          uptimeData.activeMaintenanceByKey.get(item.endpoint) ?? null,
+        upcomingMaintenances:
+          uptimeData.upcomingMaintenancesByKey.get(item.endpoint) ?? [],
       };
     });
 
     return send_response(
       HttpStatusCode.OK,
       true,
-      "API services uptime fetched successfully.",
+      pageItems.length === 0
+        ? "API services fetched successfully."
+        : "API services uptime fetched successfully.",
       {
+        duration: uptimeData.duration,
+        barLayout: uptimeData.barLayout,
+        barCount: uptimeData.barCount,
+        bucketMs: uptimeData.bucketMs,
+        windowStart: uptimeData.windowStart,
+        windowEnd: uptimeData.windowEnd,
+        rangeLabel: uptimeData.rangeLabel,
+        endLabel: uptimeData.endLabel,
         services,
         nextCursor,
         hasMore,
