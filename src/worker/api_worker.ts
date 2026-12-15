@@ -17,7 +17,10 @@ import {
 const log = createLogger("API_WORKER");
 const DB_INSERT_CHUNK_SIZE = 50;
 const SLOT_STAGGER_MS = 15;
-const MAX_EXPECTED_BODY_CHECK_BYTES = 65_536;
+const MAX_EXPECTED_BODY_CHECK_BYTES = 524_288;
+const MAX_STALE_STREAM_SCAN_BYTES = 2_097_152;
+const STREAM_SCAN_TAIL_CHARS = 2_048;
+const MAX_STALE_SNIPPET_CHARS = 320;
 
 function isInspectableTextResponse(contentType: string | null): boolean {
   if (!contentType) return true;
@@ -32,16 +35,80 @@ function getStringField(
   return typeof val === "string" ? val : null;
 }
 
+function normalizeWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function formatStaleMatchSnippet(rawText: string, marker: string): string {
+  const normalized = normalizeWhitespace(rawText);
+  const lower = normalized.toLowerCase();
+  const needle = normalizeWhitespace(marker).toLowerCase();
+  const idx = lower.indexOf(needle);
+
+  if (idx === -1) {
+    return `External source down: "${marker}"`;
+  }
+
+  let snippet = normalized;
+  if (snippet.length > MAX_STALE_SNIPPET_CHARS) {
+    const start = Math.max(0, idx - 160);
+    const end = Math.min(snippet.length, idx + needle.length + 80);
+    const prefixEllipsis = start > 0 ? "..." : "";
+    const suffixEllipsis = end < snippet.length ? "..." : "";
+    snippet = `${prefixEllipsis}${snippet.slice(start, end).trim()}${suffixEllipsis}`;
+  }
+
+  return `External source down: "${snippet}"`;
+}
+
+function findStaleStringInJson(
+  value: unknown,
+  needle: string,
+  maxNodes: number = 2_000
+): string | null {
+  const queue: unknown[] = [value];
+  let visited = 0;
+
+  while (queue.length > 0 && visited < maxNodes) {
+    const current = queue.shift();
+    visited += 1;
+
+    if (typeof current === "string") {
+      const normalized = normalizeWhitespace(current);
+      if (normalized.toLowerCase().includes(needle)) {
+        return current;
+      }
+      continue;
+    }
+
+    if (Array.isArray(current)) {
+      for (const item of current) {
+        queue.push(item);
+      }
+      continue;
+    }
+
+    if (current && typeof current === "object") {
+      for (const val of Object.values(current as Record<string, unknown>)) {
+        queue.push(val);
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Checks whether an API response indicates stale/fallback data due to an external source outage.
- * Inspects `responseStatus.statusMessage` and `responseStatus.message` first, falling back to
- * top-level `statusMessage`/`message` or raw text when `responseStatus` is absent or truncated.
+ * Inspects `responseStatus.statusMessage` and `responseStatus.message` first, then top-level
+ * `statusMessage`/`message`, then nested JSON fields (`responseData`, etc.), and finally raw text,
+ * preserving surrounding context (e.g. `"fro this 9979920290 number no new data found..."`).
  */
 export function detectStaleDataBodyFailure(
   bodyText: string,
   staleMarker: string
 ): string | null {
-  const marker = staleMarker.trim();
+  const marker = normalizeWhitespace(staleMarker);
   if (!marker || !bodyText) return null;
   const needle = marker.toLowerCase();
 
@@ -62,11 +129,10 @@ export function detectStaleDataBodyFailure(
           getStringField(rs, "message"),
         ];
         for (const text of candidates) {
-          if (text && text.toLowerCase().includes(needle)) {
-            return `External source down: "${marker}"`;
+          if (text && normalizeWhitespace(text).toLowerCase().includes(needle)) {
+            return formatStaleMatchSnippet(text, marker);
           }
         }
-        return null;
       }
 
       const topLevelCandidates = [
@@ -74,18 +140,22 @@ export function detectStaleDataBodyFailure(
         getStringField(root, "message"),
       ];
       for (const text of topLevelCandidates) {
-        if (text && text.toLowerCase().includes(needle)) {
-          return `External source down: "${marker}"`;
+        if (text && normalizeWhitespace(text).toLowerCase().includes(needle)) {
+          return formatStaleMatchSnippet(text, marker);
         }
       }
-      return null;
+    }
+
+    const nestedMatch = findStaleStringInJson(parsed, needle);
+    if (nestedMatch) {
+      return formatStaleMatchSnippet(nestedMatch, marker);
     }
   } catch {
     // Response may be truncated past MAX_EXPECTED_BODY_CHECK_BYTES or non-JSON text.
   }
 
-  if (bodyText.toLowerCase().includes(needle)) {
-    return `External source down: "${marker}"`;
+  if (normalizeWhitespace(bodyText).toLowerCase().includes(needle)) {
+    return formatStaleMatchSnippet(bodyText, marker);
   }
   return null;
 }
@@ -175,17 +245,27 @@ async function loadActiveEndpoints(): Promise<ApiEndpointConfig[]> {
 
 async function readBodyCapped(
   response: Response,
-  maxBytes: number
-): Promise<{ text: string; totalBytesRead: number }> {
+  maxBytes: number,
+  staleMarker?: string
+): Promise<{ text: string; totalBytesRead: number; streamingStaleFailure: string | null }> {
   const body = response.body;
   if (!body) {
-    return { text: "", totalBytesRead: 0 };
+    return { text: "", totalBytesRead: 0, streamingStaleFailure: null };
   }
 
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytesRead = 0;
   let capturedBytes = 0;
+  let streamingStaleFailure: string | null = null;
+
+  const normalizedMarker = staleMarker ? normalizeWhitespace(staleMarker) : "";
+  const needle = normalizedMarker.toLowerCase();
+  const streamDecoder = needle ? new TextDecoder("utf-8", { fatal: false }) : null;
+  let streamTail = "";
+  const maxScanBytes = needle
+    ? Math.max(maxBytes, MAX_STALE_STREAM_SCAN_BYTES)
+    : maxBytes;
 
   try {
     while (true) {
@@ -202,7 +282,25 @@ async function readBodyCapped(
         capturedBytes += slice.byteLength;
       }
 
-      if (totalBytesRead > maxBytes) {
+      if (streamDecoder && needle) {
+        streamTail += streamDecoder.decode(value, { stream: true });
+        if (
+          totalBytesRead >= maxBytes &&
+          normalizeWhitespace(streamTail).toLowerCase().includes(needle)
+        ) {
+          streamingStaleFailure = formatStaleMatchSnippet(
+            streamTail,
+            normalizedMarker
+          );
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        if (streamTail.length > STREAM_SCAN_TAIL_CHARS) {
+          streamTail = streamTail.slice(-STREAM_SCAN_TAIL_CHARS);
+        }
+      }
+
+      if (totalBytesRead > maxScanBytes) {
         await reader.cancel().catch(() => {});
         break;
       }
@@ -219,7 +317,7 @@ async function readBodyCapped(
   }
 
   const text = new TextDecoder("utf-8", { fatal: false }).decode(combined);
-  return { text, totalBytesRead };
+  return { text, totalBytesRead, streamingStaleFailure };
 }
 
 async function probeApiEndpoint(
@@ -280,14 +378,17 @@ async function probeApiEndpoint(
 
     let bodyFailure: string | null = null;
     if (ep.expectedBodyContains || shouldCheckStaleBody) {
-      const read = await readBodyCapped(response, MAX_EXPECTED_BODY_CHECK_BYTES);
+      const read = await readBodyCapped(
+        response,
+        MAX_EXPECTED_BODY_CHECK_BYTES,
+        shouldCheckStaleBody ? API_CONFIG.staleDataMessage : undefined
+      );
       if (ep.expectedBodyContains && !read.text.includes(ep.expectedBodyContains)) {
         bodyFailure = `Response body missing expected text "${ep.expectedBodyContains}"`;
       } else if (shouldCheckStaleBody) {
-        bodyFailure = detectStaleDataBodyFailure(
-          read.text,
-          API_CONFIG.staleDataMessage
-        );
+        bodyFailure =
+          detectStaleDataBodyFailure(read.text, API_CONFIG.staleDataMessage) ??
+          read.streamingStaleFailure;
       }
     } else {
       await response.body?.cancel().catch(() => {});

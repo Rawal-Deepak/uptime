@@ -1,6 +1,6 @@
 import { animate, stagger } from "motion";
 
-export const DEFAULT_DURATION = "1d";
+export const DEFAULT_DURATION = "1h";
 
 export const DURATION_OPTIONS = [
   {
@@ -78,7 +78,7 @@ export function getDurationWindowMeta(durationKey, apiResponse) {
     duration: key,
     barLayout:
       apiResponse?.barLayout || (key === "1h" ? "horizontal" : "vertical"),
-    rangeLabel: apiResponse?.rangeLabel || opt?.rangeLabel || "24 hours ago",
+    rangeLabel: apiResponse?.rangeLabel || opt?.rangeLabel || "1 hour ago",
     endLabel: apiResponse?.endLabel || opt?.endLabel || "Now",
     granularity: opt?.granularity ?? "time",
   };
@@ -130,27 +130,23 @@ export function normalizeDisplayStatus(statusKey) {
 }
 
 /**
- * Resolves a bar's display status from its counts:
+ * Resolves a bar's display status strictly from `success` and `failed`:
  * - MAINTENANCE stays MAINTENANCE
- * - total > 0 with success === 0 and failed === total -> DOWN
- * - total > 0 with success > 0 (even when failed > 0) -> OPERATIONAL
- * - total === 0 -> fallback to normalized status (UNKNOWN)
+ * - success === 0 && failed === 0 -> UNKNOWN
+ * - success === 0 && failed > 0 -> DOWN
+ * - success > 0 (even when failed > 0) -> OPERATIONAL
  */
 export function resolveBarDisplayStatus(bar) {
   if (bar?.status === "MAINTENANCE") return "MAINTENANCE";
-  const total = typeof bar?.total === "number" ? bar.total : 0;
   const success = Math.max(0, Number(bar?.success) || 0);
   const failed = Math.max(0, Number(bar?.failed) || 0);
-  if (total > 0) {
-    if (success === 0 && failed === total) {
-      return "DOWN";
-    }
-    if (success > 0) {
-      return "OPERATIONAL";
-    }
+  if (success === 0 && failed === 0) {
+    return "UNKNOWN";
+  }
+  if (success === 0 && failed > 0) {
     return "DOWN";
   }
-  return normalizeDisplayStatus(bar?.status);
+  return "OPERATIONAL";
 }
 
 /** Resolves the top realtime status badge, falling back to the latest non-empty bar if needed. */
@@ -161,7 +157,10 @@ export function resolveRealtimeBadgeStatus(statusKey, bars) {
   if (Array.isArray(bars)) {
     for (let i = bars.length - 1; i >= 0; i -= 1) {
       const bar = bars[i];
-      if ((typeof bar?.total === "number" ? bar.total : 0) > 0) {
+      const countSum =
+        Math.max(0, Number(bar?.success) || 0) +
+        Math.max(0, Number(bar?.failed) || 0);
+      if (countSum > 0) {
         return resolveBarDisplayStatus(bar);
       }
     }
@@ -414,9 +413,9 @@ export function createTooltipController(container, prefersReducedMotion) {
 
     const rect = targetBar.getBoundingClientRect();
     const rangeLabel = resolveBarRangeLabel(bar, windowMeta);
-    const total = typeof bar.total === "number" ? bar.total : 0;
     const success = Math.max(0, typeof bar.success === "number" ? bar.success : 0);
     const failed = Math.max(0, typeof bar.failed === "number" ? bar.failed : 0);
+    const countSum = success + failed;
     const resolvedStatus = resolveBarDisplayStatus(bar);
     const effectiveMeta = STATUS_META[resolvedStatus] ?? barMeta ?? STATUS_META.UNKNOWN;
 
@@ -432,11 +431,11 @@ export function createTooltipController(container, prefersReducedMotion) {
         ? ` • ${bar.avgMs} ms avg`
         : "";
     const computedPct =
-      typeof bar.uptime === "number"
-        ? bar.uptime
-        : total > 0
-          ? (success / total) * 100
-          : null;
+      countSum > 0
+        ? typeof bar.uptime === "number"
+          ? bar.uptime
+          : (success / countSum) * 100
+        : null;
     const uptimeSummary =
       typeof computedPct === "number"
         ? `${computedPct.toFixed(2)}%${latencyText}`
@@ -450,10 +449,10 @@ export function createTooltipController(container, prefersReducedMotion) {
 
     el.append(dateLine, detailLine);
 
-    if (total > 0 && resolvedStatus !== "MAINTENANCE") {
+    if (countSum > 0 && resolvedStatus !== "MAINTENANCE") {
       const countsLine = document.createElement("p");
       countsLine.className = "mt-0.5 text-[11px] text-zinc-300";
-      countsLine.textContent = `Success: ${success} • Failed: ${failed} • Total: ${total}`;
+      countsLine.textContent = `Success: ${success} • Failed: ${failed}`;
       el.appendChild(countsLine);
     }
 
@@ -495,21 +494,15 @@ function applyBarFill(barEl, bar, barMeta, isHorizontal) {
     return;
   }
 
-  const total = typeof bar.total === "number" ? bar.total : 0;
-  if (total <= 0) {
-    const fallbackClasses =
-      bar.status === "OPERATIONAL"
-        ? ["bg-brand", "hover:bg-brand-light"]
-        : bar.status === "DOWN"
-          ? ["bg-rose-500", "hover:bg-rose-400"]
-          : ["bg-[#94A3B8]", "hover:bg-[#CBD5E1]"];
-    barEl.classList.add(...fallbackClasses);
+  const success = Math.max(0, Number(bar.success) || 0);
+  const failed = Math.max(0, Number(bar.failed) || 0);
+  const denom = success + failed;
+
+  if (denom <= 0) {
+    barEl.classList.add("bg-[#94A3B8]", "hover:bg-[#CBD5E1]");
     return;
   }
 
-  const success = Math.max(0, Number(bar.success) || 0);
-  const failed = Math.max(0, Number(bar.failed) || 0);
-  const denom = Math.max(total, success + failed);
   const failedPct = (failed / denom) * 100;
 
   if (failed > 0 && success > 0) {
@@ -541,7 +534,7 @@ export function createUptimeBarsSection(
   const safeBars = Array.isArray(bars) ? bars : [];
   const orderedBars = [...safeBars].reverse();
   const isHorizontal = windowMeta?.barLayout === "horizontal";
-  const rangeLabel = windowMeta?.rangeLabel || "24 hours ago";
+  const rangeLabel = windowMeta?.rangeLabel || "1 hour ago";
   const endLabel = windowMeta?.endLabel || "Now";
 
   const barsRow = document.createElement("div");
@@ -619,7 +612,7 @@ export function createUptimeBarsSection(
   return fragment;
 }
 
-export const DEFAULT_POLL_INTERVAL_MS = 180_000;
+export const DEFAULT_POLL_INTERVAL_MS = 60_000;
 
 /** Computes a lightweight deterministic signature for a portal/service row to skip unchanged DOM patches. */
 export function buildBoardRowSignature(item, windowMeta) {
@@ -716,8 +709,8 @@ export function patchBoardRows({
 }
 
 /**
- * Production-ready 3-minute uptime API poller:
- * - Non-overlapping `setTimeout` scheduling (next 3m timer starts after poll settles)
+ * Production-ready 1-minute uptime API poller:
+ * - Non-overlapping `setTimeout` scheduling (next 1m timer starts after poll settles)
  * - Resets countdown on manual loads (`markFetched`) so user actions never double-fetch
  * - Aborts in-flight poll on manual fetch or unmount (`abortPoll` / `!board.isConnected`)
  * - Tab-visibility catch-up only fires if `>= intervalMs` elapsed since last fetch

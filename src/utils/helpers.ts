@@ -110,7 +110,6 @@ export interface RawBucketAggregateRow {
 
 export interface LogsBucketAggregateRow {
   bucketIdx: number;
-  total: number;
   success: number;
   failed: number;
 }
@@ -130,7 +129,7 @@ export interface HourlyBucketOptions {
 }
 
 const ONE_HOUR_MS = 3_600_000;
-export const DEFAULT_DURATION_KEY: UptimeDurationKey = "1d";
+export const DEFAULT_DURATION_KEY: UptimeDurationKey = "1h";
 
 export const DURATION_CONFIGS: Record<UptimeDurationKey, UptimeDurationConfig> = {
   "1h": {
@@ -236,7 +235,7 @@ export const DURATION_CONFIGS: Record<UptimeDurationKey, UptimeDurationConfig> =
   },
 };
 
-/** Resolves a query duration key to its configuration, defaulting to `1d`. */
+/** Resolves a query duration key to its configuration, defaulting to `1h`. */
 export function resolveDurationConfig(raw: unknown): UptimeDurationConfig {
   if (typeof raw === "string") {
     const normalized = raw.trim().toLowerCase() as UptimeDurationKey;
@@ -371,26 +370,17 @@ export function normalizeEndpointPath(rawUrl: unknown): string | null {
   return withLeadingSlash;
 }
 
-/** Normalizes logs counts so validation rejections (`total - success - failed`) count as failed. */
+/** Normalizes logs counts strictly from `success` and `failed` (ignoring rejected requests). */
 export function normalizeLogsEffectiveCounts(
-  total: number,
   success: number,
   failed: number,
 ): { total: number; success: number; failed: number } {
   const safeSuccess = Math.max(0, Math.trunc(success || 0));
-  const safeRawFailed = Math.max(0, Math.trunc(failed || 0));
-  const safeTotal = Math.max(
-    Math.trunc(total || 0),
-    safeSuccess + safeRawFailed,
-  );
-  const effectiveFailed = Math.max(
-    safeRawFailed,
-    Math.max(0, safeTotal - safeSuccess),
-  );
+  const safeFailed = Math.max(0, Math.trunc(failed || 0));
   return {
-    total: safeTotal,
+    total: safeSuccess + safeFailed,
     success: safeSuccess,
-    failed: effectiveFailed,
+    failed: safeFailed,
   };
 }
 
@@ -717,7 +707,6 @@ export function buildRawBucketSectionFromAggregates(
       if (logAgg.bucketIdx < 0 || logAgg.bucketIdx >= barCount) continue;
       const bucket = accumulators[logAgg.bucketIdx]!;
       const counts = normalizeLogsEffectiveCounts(
-        logAgg.total,
         logAgg.success,
         logAgg.failed,
       );
@@ -821,7 +810,6 @@ export function buildHourlyLogsBucketSection(
     if (logAgg.bucketIdx < 0 || logAgg.bucketIdx >= barCount) continue;
     const bucket = accumulators[logAgg.bucketIdx]!;
     const counts = normalizeLogsEffectiveCounts(
-      logAgg.total,
       logAgg.success,
       logAgg.failed,
     );

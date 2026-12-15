@@ -18,14 +18,12 @@ const MAX_BACKFILL_SLOTS_PER_CYCLE = 36;
 
 export interface QuickLogEntry {
   url?: unknown;
-  total?: unknown;
   success?: unknown;
   failed?: unknown;
 }
 
 export interface NormalizedQuickLogRow {
   endpoint: string;
-  total: number;
   success: number;
   failed: number;
 }
@@ -58,17 +56,15 @@ export function normalizeQuickLogEntries(
     const endpoint = normalizeEndpointPath(item?.url);
     if (!endpoint) continue;
 
-    const total = toNonNegativeInt(item.total);
     const success = toNonNegativeInt(item.success);
     const failed = toNonNegativeInt(item.failed);
 
     const existing = byEndpoint.get(endpoint);
     if (existing) {
-      existing.total += total;
       existing.success += success;
       existing.failed += failed;
     } else {
-      byEndpoint.set(endpoint, { endpoint, total, success, failed });
+      byEndpoint.set(endpoint, { endpoint, success, failed });
     }
   }
 
@@ -156,7 +152,6 @@ async function persistLogsBucketAndRollupHour(
 
   const ids = rows.map(() => randomUUID());
   const endpoints = rows.map((r) => r.endpoint);
-  const totals = rows.map((r) => r.total);
   const successes = rows.map((r) => r.success);
   const faileds = rows.map((r) => r.failed);
 
@@ -164,14 +159,13 @@ async function persistLogsBucketAndRollupHour(
     await tx.$executeRaw`
       INSERT INTO "ApiLogsBucket" (
         "id", "endpoint", "bucketStart", "bucketEnd",
-        "total", "success", "failed", "createdAt", "updatedAt"
+        "success", "failed", "createdAt", "updatedAt"
       )
       SELECT
         u."id",
         u."endpoint",
         to_timestamp(${bucketStartSec}) AT TIME ZONE 'UTC',
         to_timestamp(${bucketEndSec}) AT TIME ZONE 'UTC',
-        u."total",
         u."success",
         u."failed",
         NOW(),
@@ -179,13 +173,11 @@ async function persistLogsBucketAndRollupHour(
       FROM unnest(
         ${ids}::text[],
         ${endpoints}::text[],
-        ${totals}::int[],
         ${successes}::int[],
         ${faileds}::int[]
-      ) AS u("id", "endpoint", "total", "success", "failed")
+      ) AS u("id", "endpoint", "success", "failed")
       ON CONFLICT ("endpoint", "bucketStart") DO UPDATE SET
         "bucketEnd" = EXCLUDED."bucketEnd",
-        "total" = EXCLUDED."total",
         "success" = EXCLUDED."success",
         "failed" = EXCLUDED."failed",
         "updatedAt" = NOW()
@@ -194,13 +186,12 @@ async function persistLogsBucketAndRollupHour(
     await tx.$executeRaw`
       INSERT INTO "ApiLogsHourlyMetric" (
         "id", "endpoint", "hourStart",
-        "total", "success", "failed", "createdAt", "updatedAt"
+        "success", "failed", "createdAt", "updatedAt"
       )
       SELECT
         gen_random_uuid()::text,
         "endpoint",
         to_timestamp(${hourStartSec}) AT TIME ZONE 'UTC',
-        COALESCE(SUM("total"), 0)::int,
         COALESCE(SUM("success"), 0)::int,
         COALESCE(SUM("failed"), 0)::int,
         NOW(),
@@ -210,7 +201,6 @@ async function persistLogsBucketAndRollupHour(
         AND "bucketStart" < (to_timestamp(${hourEndSec}) AT TIME ZONE 'UTC')
       GROUP BY "endpoint"
       ON CONFLICT ("endpoint", "hourStart") DO UPDATE SET
-        "total" = EXCLUDED."total",
         "success" = EXCLUDED."success",
         "failed" = EXCLUDED."failed",
         "updatedAt" = NOW()

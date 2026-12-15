@@ -164,7 +164,6 @@ function queryLogsBucketRows(
     SELECT
       sub."key",
       sub."bucketIdx",
-      COALESCE(SUM(sub."total"), 0)::int AS "total",
       COALESCE(SUM(sub."success"), 0)::int AS "success",
       COALESCE(SUM(sub."failed"), 0)::int AS "failed"
     FROM (
@@ -180,7 +179,6 @@ function queryLogsBucketRows(
             )::int
           )
         ) AS "bucketIdx",
-        "total",
         "success",
         "failed"
       FROM "ApiLogsBucket"
@@ -209,7 +207,6 @@ function queryHourlyLogsBucketRows(
     SELECT
       sub."key",
       sub."bucketIdx",
-      COALESCE(SUM(sub."total"), 0)::int AS "total",
       COALESCE(SUM(sub."success"), 0)::int AS "success",
       COALESCE(SUM(sub."failed"), 0)::int AS "failed"
     FROM (
@@ -225,7 +222,6 @@ function queryHourlyLogsBucketRows(
             )::int
           )
         ) AS "bucketIdx",
-        "total",
         "success",
         "failed"
       FROM "ApiLogsHourlyMetric"
@@ -253,7 +249,6 @@ async function fetchLatestLogsBucketStatuses(
     orderBy: [{ bucketStart: "desc" }],
     select: {
       endpoint: true,
-      total: true,
       success: true,
       failed: true,
     },
@@ -262,17 +257,14 @@ async function fetchLatestLogsBucketStatuses(
   const out = new Map<string, MonitorUptimeStatus>();
   for (const row of rows) {
     const counts = normalizeLogsEffectiveCounts(
-      row.total,
       row.success,
       row.failed,
     );
-    if (counts.total <= 0) continue;
-    if (counts.success === 0 && counts.failed === counts.total) {
+    if (counts.success === 0 && counts.failed === 0) continue;
+    if (counts.success === 0 && counts.failed > 0) {
       out.set(row.endpoint, "DOWN");
     } else if (counts.success > 0) {
       out.set(row.endpoint, "OPERATIONAL");
-    } else {
-      out.set(row.endpoint, "DOWN");
     }
   }
   return out;
