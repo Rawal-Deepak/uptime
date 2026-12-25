@@ -280,19 +280,108 @@ function wireNavigation() {
   const navbar = document.getElementById("navbar-slot");
   const mobileToggle = document.getElementById("mobile-nav-toggle");
   const mobileMenu = document.getElementById("mobile-nav-menu");
+  const supportDropdown = document.getElementById("support-dropdown");
+  const supportTrigger = document.getElementById("support-dropdown-trigger");
+  const supportMenu = document.getElementById("support-dropdown-menu");
+  const supportChevron = document.getElementById("support-dropdown-chevron");
+
+  let supportMenuAnim = null;
+  let supportMenuOpen = false;
+
+  function setSupportMenuOpen(isOpen) {
+    if (!supportTrigger || !supportMenu) return;
+    if (supportMenuOpen === isOpen) return;
+    supportMenuOpen = isOpen;
+
+    supportMenuAnim?.stop?.();
+    supportMenuAnim = null;
+
+    supportTrigger.setAttribute("aria-expanded", String(isOpen));
+    supportChevron?.classList.toggle("rotate-180", isOpen);
+
+    if (isOpen) {
+      supportMenu.classList.remove("hidden", "pointer-events-none");
+      if (!prefersReducedMotion()) {
+        supportMenuAnim = animate(
+          supportMenu,
+          { opacity: [0, 1], y: [-10, 0], scale: [0.96, 1] },
+          { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+        );
+      } else {
+        supportMenu.style.opacity = "1";
+        supportMenu.style.transform = "none";
+      }
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      supportMenu.classList.add("hidden");
+      return;
+    }
+
+    supportMenu.classList.add("pointer-events-none");
+    const anim = animate(
+      supportMenu,
+      { opacity: [1, 0], y: [0, -8], scale: [1, 0.96] },
+      { duration: 0.18, ease: [0.4, 0, 1, 1] },
+    );
+    supportMenuAnim = anim;
+    anim.finished
+      .then(() => {
+        if (!supportMenuOpen && supportMenuAnim === anim) {
+          supportMenu.classList.add("hidden");
+          supportMenu.classList.remove("pointer-events-none");
+          supportMenuAnim = null;
+        }
+      })
+      .catch(() => {});
+  }
+
+  let mobileMenuAnim = null;
+  let mobileMenuOpen = false;
 
   function setMobileMenuOpen(isOpen) {
     if (!mobileToggle || !mobileMenu) return;
-    mobileMenu.classList.toggle("hidden", !isOpen);
+    if (mobileMenuOpen === isOpen) return;
+    mobileMenuOpen = isOpen;
+
+    mobileMenuAnim?.stop?.();
+    mobileMenuAnim = null;
     mobileToggle.setAttribute("aria-expanded", String(isOpen));
 
-    if (isOpen && !prefersReducedMotion()) {
-      animate(
-        mobileMenu,
-        { opacity: [0, 1], y: [-6, 0] },
-        { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
-      );
+    if (isOpen) {
+      mobileMenu.classList.remove("hidden", "pointer-events-none");
+      if (!prefersReducedMotion()) {
+        mobileMenuAnim = animate(
+          mobileMenu,
+          { opacity: [0, 1], y: [-8, 0] },
+          { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+        );
+      }
+      return;
     }
+
+    if (prefersReducedMotion()) {
+      mobileMenu.classList.add("hidden");
+      return;
+    }
+
+    mobileMenu.classList.add("pointer-events-none");
+    const anim = animate(
+      mobileMenu,
+      { opacity: [1, 0], y: [0, -6] },
+      { duration: 0.16, ease: [0.4, 0, 1, 1] },
+    );
+    mobileMenuAnim = anim;
+    anim.finished
+      .then(() => {
+        if (!mobileMenuOpen && mobileMenuAnim === anim) {
+          mobileMenu.classList.add("hidden");
+          mobileMenu.classList.remove("pointer-events-none");
+          mobileMenuAnim = null;
+        }
+      })
+      .catch(() => {});
   }
 
   function handleNavClick(event) {
@@ -302,19 +391,29 @@ function wireNavigation() {
       return;
 
     const url = new URL(link.href, window.location.origin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return;
     if (url.origin !== window.location.origin) return;
     if (normalizePath(url.pathname) === "/login") return;
 
     event.preventDefault();
     setMobileMenuOpen(false);
+    setSupportMenuOpen(false);
     void renderPage(url.pathname, true, true);
   }
 
   navbar?.addEventListener("click", handleNavClick);
 
+  supportTrigger?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const isOpen = supportTrigger.getAttribute("aria-expanded") === "true";
+    if (!isOpen) setMobileMenuOpen(false);
+    setSupportMenuOpen(!isOpen);
+  });
+
   mobileToggle?.addEventListener("click", (event) => {
     event.stopPropagation();
     const isOpen = mobileToggle.getAttribute("aria-expanded") === "true";
+    if (!isOpen) setSupportMenuOpen(false);
     setMobileMenuOpen(!isOpen);
   });
 
@@ -326,11 +425,22 @@ function wireNavigation() {
     ) {
       setMobileMenuOpen(false);
     }
+    if (
+      supportMenu &&
+      !supportMenu.classList.contains("hidden") &&
+      !supportDropdown?.contains(event.target)
+    ) {
+      setSupportMenuOpen(false);
+    }
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       setMobileMenuOpen(false);
+      if (supportTrigger?.getAttribute("aria-expanded") === "true") {
+        setSupportMenuOpen(false);
+        supportTrigger.focus();
+      }
     }
   });
 
